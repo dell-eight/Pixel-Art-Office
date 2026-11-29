@@ -14,6 +14,7 @@ export interface KanbanJob {
   thumbnailUrl?: string;
   error?: string;
   createdAt: string;
+  mode?: string;
   gates?: GateDecisionItem[];
 }
 
@@ -23,11 +24,11 @@ export interface PipelineKanbanViewProps {
   selectedJobId?: string | null;
   onApproveGate: (
     jobId: string,
-    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW",
+    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW",
     decision: "approved" | "request_changes" | "rejected",
     comment?: string,
   ) => void;
-  onOpenGateModal: (jobId: string, gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW") => void;
+  onOpenGateModal: (jobId: string, gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW") => void;
   onRetryStage: (jobId: string) => void;
   onOpenNewReelModal: () => void;
 }
@@ -44,7 +45,7 @@ export function PipelineKanbanView({
   const [filter, setFilter] = useState<"all" | "approval" | "errors" | "rejected" | "progress" | "posted">("all");
   const [search, setSearch] = useState("");
 
-  const columns: { state: string; label: string; role: string; gate?: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" }[] = [
+  const columns: { state: string; label: string; role: string; gate?: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" }[] = [
     { state: "BRIEFED", label: "Idea", role: "PRODUCER" },
     { state: "SCRIPTING", label: "Script", role: "SCRIPTWRITER" },
     { state: "SCRIPT_REVIEW", label: "Script Review", role: "HUMAN GATE", gate: "SCRIPT_REVIEW" },
@@ -54,28 +55,34 @@ export function PipelineKanbanView({
     { state: "VOICING", label: "Voice", role: "VOICE ACTOR" },
     { state: "ANIMATING", label: "Animation", role: "ANIMATOR" },
     { state: "EDITING", label: "Editing", role: "EDITOR" },
+    { state: "FINAL_VIDEO_REVIEW", label: "Video Critic", role: "AUTO GATE" },
+    { state: "FINAL_REVIEW", label: "Final Review", role: "HUMAN GATE", gate: "FINAL_REVIEW" },
+    { state: "NEEDS_HUMAN_REVIEW", label: "Needs Human", role: "ESCALATED" },
     { state: "SOCIAL", label: "Social", role: "SOCIAL MGR" },
     { state: "READY_TO_POST", label: "Ready to Post", role: "REVIEW" },
     { state: "DONE", label: "Posted", role: "COMPLETED" },
     { state: "REJECTED", label: "Rejected", role: "ARCHIVED" },
+    { state: "PAUSED_BUDGET", label: "Paused (Budget)", role: "HARD STOP" },
     { state: "ERROR", label: "Error", role: "FAILED" },
   ];
 
   const filteredJobs = jobs.filter((j) => {
     if (search && !j.title.toLowerCase().includes(search.toLowerCase())) return false;
     if (filter === "approval") return j.state === "SCRIPT_REVIEW" || j.state === "KEYFRAME_REVIEW";
-    if (filter === "errors") return j.state === "ERROR";
+    if (filter === "errors") return j.state === "ERROR" || j.state === "PAUSED_BUDGET";
     if (filter === "rejected") return j.state === "REJECTED";
-    if (filter === "progress") return !["DONE", "ERROR", "REJECTED", "READY_TO_POST"].includes(j.state);
+    if (filter === "progress")
+      return !["DONE", "ERROR", "REJECTED", "PAUSED_BUDGET", "READY_TO_POST"].includes(j.state);
     if (filter === "posted") return j.state === "DONE";
     return true;
   });
 
   const visibleColumns = columns.filter((col) => {
     if (filter === "approval") return col.state === "SCRIPT_REVIEW" || col.state === "KEYFRAME_REVIEW";
-    if (filter === "errors") return col.state === "ERROR";
+    if (filter === "errors") return col.state === "ERROR" || col.state === "PAUSED_BUDGET";
     if (filter === "rejected") return col.state === "REJECTED";
-    if (filter === "progress") return !["DONE", "ERROR", "REJECTED", "READY_TO_POST"].includes(col.state);
+    if (filter === "progress")
+      return !["DONE", "ERROR", "REJECTED", "PAUSED_BUDGET", "READY_TO_POST"].includes(col.state);
     if (filter === "posted") return col.state === "DONE";
     return true;
   });
@@ -83,9 +90,9 @@ export function PipelineKanbanView({
   const selectedJob = jobs.find((j) => j.id === selectedJobId) ?? null;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-6.5rem)] gap-3 overflow-hidden">
+    <div className="flex flex-col w-full h-full min-h-0 min-w-0 gap-3 overflow-hidden">
       {/* Top Filter and Search Bar */}
-      <div className="flex items-center justify-between px-4 py-2 bg-surface-container-low border border-[#272a3b] rounded">
+      <div className="flex items-center justify-between px-4 py-2 bg-surface-container-low border border-[#272a3b] rounded shrink-0">
         <div className="flex items-center gap-3">
           <span className="font-headline font-bold text-headline-sm uppercase text-on-surface">
             PIPELINE KANBAN
@@ -123,7 +130,7 @@ export function PipelineKanbanView({
       </div>
 
       {/* Kanban Board Horizontal Scroll */}
-      <div className="flex-1 flex gap-3 overflow-x-auto pb-2">
+      <div className="flex-1 min-h-0 min-w-0 flex gap-3 overflow-x-auto pb-2">
         {visibleColumns.map((col) => {
           const colJobs = filteredJobs.filter((j) => j.state === col.state);
           const isGateCol = Boolean(col.gate);
@@ -131,12 +138,12 @@ export function PipelineKanbanView({
           return (
             <div
               key={col.state}
-              className={`w-64 shrink-0 flex flex-col bg-surface-container-low border rounded overflow-hidden ${
+              className={`w-64 shrink-0 flex flex-col min-h-0 bg-surface-container-low border rounded overflow-hidden ${
                 isGateCol ? "border-primary/40 shadow-[0_0_8px_rgba(245,158,11,0.1)]" : "border-[#272a3b]"
               }`}
             >
               <div
-                className={`p-2.5 border-b flex items-center justify-between ${
+                className={`p-2.5 border-b flex items-center justify-between shrink-0 ${
                   isGateCol
                     ? "bg-primary-container/15 border-primary/40 text-primary"
                     : "bg-surface-container border-[#272a3b] text-on-surface"
@@ -151,7 +158,7 @@ export function PipelineKanbanView({
                 </span>
               </div>
 
-              <div className="flex-1 p-2 space-y-2 overflow-y-auto">
+              <div className="flex-1 min-h-0 p-2 space-y-2 overflow-y-auto">
                 {colJobs.map((job) => {
                   const isSelected = selectedJobId === job.id;
                   const isGateWaiting = col.gate && job.state === col.gate;
@@ -169,7 +176,7 @@ export function PipelineKanbanView({
                       }`}
                     >
                       <div className="flex items-center justify-between text-label-xs font-mono text-outline mb-1">
-                        <span>#{job.id.slice(0, 6)}</span>
+                        <span>#{job.id.slice(0, 6)}<span data-testid="job-mode-badge" className={`ml-1 px-1 rounded border font-bold uppercase ${job.mode === "build-up" ? "border-primary text-primary" : "border-outline text-on-surface-variant"}`}>{job.mode === "build-up" ? "Build-Up" : "Standard"}</span></span>
                         <span className="text-primary font-bold">₱{job.costEstPhp} est.</span>
                       </div>
 
@@ -226,7 +233,7 @@ export function PipelineKanbanView({
                         </div>
                       )}
 
-                      {job.state === "ERROR" && (
+                      {(job.state === "ERROR" || job.state === "PAUSED_BUDGET") && (
                         <div className="pt-1 border-t border-[#272a3b] space-y-1">
                           {job.error && (
                             <div className="text-[10px] text-error line-clamp-2">{job.error}</div>

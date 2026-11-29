@@ -1,0 +1,340 @@
+{
+  "version": "2.0.0",
+  "provider": "Kenney (https://kenney.nl)",
+  "license": "Creative Commons Zero (CC0 1.0 Universal)",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "generator_script": "scripts/blender/fetch_assets.py",
+  "assets": [
+    {
+      "id": "tree",
+      "file": "assets/blender/models/tree.glb",
+      "name": "Stylized Low-Poly Tree",
+      "category": "foliage",
+      "description": "Kenney CC0 Nature Kit stylized tree.",
+      "tags": [
+        "tree",
+        "nature",
+        "foliage",
+        "diorama",
+        "kenney"
+      ],
+      "license": "CC0 1.0 Universal",
+      "triangles": 114,
+      "filesize": 9431
+    },
+    {
+      "id": "bush",
+      "file": "assets/blender/models/bush.glb",
+      "name": "Stylized Low-Poly Shrub",
+      "category": "foliage",
+      "description": "Kenney CC0 Nature Kit detailed bush.",
+      "tags": [
+        "bush",
+        "shrub",
+        "nature",
+        "foliage",
+        "kenney"
+      ],
+      "license": "CC0 1.0 Universal",
+      "triangles": 104,
+      "filesize": 10168
+    },
+    {
+      "id": "cloud",
+      "file": "assets/blender/models/cloud.glb",
+      "name": "Sculpted Cumulus Cloud",
+      "category": "sky",
+      "description": "Organic puffy cumulus cloud cluster.",
+      "tags": [
+        "cloud",
+        "sky",
+        "weather"
+      ],
+      "license": "CC0 1.0 Universal",
+      "triangles": 1152,
+      "filesize": 60248
+    },
+    {
+      "id": "rock",
+      "file": "assets/blender/models/rock.glb",
+      "name": "Organic Low-Poly Rock",
+      "category": "terrain",
+      "description": "Faceted low-poly diorama boulder.",
+      "tags": [
+        "rock",
+        "stone",
+        "boulder",
+        "terrain"
+      ],
+      "license": "CC0 1.0 Universal",
+      "triangles": 86,
+      "filesize": 11084
+    },
+    {
+      "id": "hydrant",
+      "file": "assets/blender/models/hydrant.glb",
+      "name": "Municipal Fire Hydrant",
+      "category": "infrastructure",
+      "description": "Stylized municipal fire hydrant.",
+      "tags": [
+        "hydrant",
+        "water",
+        "plumbing",
+        "fire"
+      ],
+      "license": "CC0 1.0 Universal",
+      "triangles": 341,
+      "filesize": 67480
+    },
+    {
+      "id": "pump",
+      "file": "assets/blender/models/pump.glb",
+      "name": "Industrial Well Booster Pump",
+      "category": "machinery",
+      "description": "Industrial booster pump with cooling fins and volute.",
+      "tags": [
+        "pump",
+        "motor",
+        "machinery",
+        "plumbing"
+      ],
+      "license": "CC0 1.0 Universal",
+      "triangles": 202,
+      "filesize": 46608
+    },
+    {
+      "id": "house",
+      "file": "assets/blender/models/house.glb",
+      "name": "Kenney Suburban House",
+      "category": "architecture",
+      "description": "Kenney CC0 City Kit Suburban residential house.",
+      "tags": [
+        "house",
+        "building",
+        "suburban",
+        "residential",
+        "kenney"
+      ],
+      "license": "CC0 1.0 Universal",
+      "triangles": 1174,
+      "filesize": 98600
+    }
+  ],
+  "models": {
+    "house.glb": {
+      "name": "house.glb",
+      "source_filename": "building-type-a.glb",
+      "source_pack": "city-kit-suburban",
+      "source_pack_url": "https://kenney.nl/assets/city-kit-suburban",
+      "source_pack_description": "Kenney City Kit Suburban (suburban houses, fences)",
+      "filesize_kb": 96.29,
+      "triangle_count": 1174,
+      "procedural": false,
+      "origin": "Kenney.nl (CC0 1.0 Universal)",
+      "license": "CC0 1.0 Universal (Public Domain)",
+      "description": "Kenney suburban residential house with gabled roof, chimney, doors, and framed windows",
+      "tags": [
+        "house",
+        "building",
+        "suburban",
+        "residential",
+        "kenney"
+      ]
+    },
+    "water_tower.glb": {
+      "name": "water_tower.glb",
+      "source_filename": "water-tower.glb",
+      "source_pack": "city-kit-industrial",
+      "source_pack_url": "https://kenney.nl/assets/city-kit-industrial",
+      "source_pack_description": "Kenney City Kit Industrial (water tower, tanks, pipes)",
+      "filesize_kb": 91.64,
+      "triangle_count": 968,
+      "procedural": false,
+      "origin": "Kenney.nl (CC0 1.0 Universal)",
+      "license": "CC0 1.0 Universal (Public Domain)",
+      "description": "Kenney industrial elevated steel water tower with structural legs and tank",
+      "tags": [
+        "water_tower",
+        "tank",
+        "industrial",
+        "steel",
+        "kenney"
+      ]
+    },
+    "tank.glb": {
+      "name": "tank.glb",
+      "source_filename": "detail-tank.glb",
+      "source_pack": "city-kit-industrial",
+      "source_pack_url": "https://kenney.nl/assets/city-kit-industrial",
+      "source_pack_description": "Kenney City Kit Industrial (water tower, tanks, pipes)",
+      "filesize_kb": 30.7,
+      "triangle_count": 310,
+      "procedural": false,
+      "origin": "Kenney.nl (CC0 1.0 Universal)",
+      "license": "CC0 1.0 Universal (Public Domain)",
+      "description": "Kenney industrial horizontal pressure vessel / tank",
+      "tags": [
+        "tank",
+        "pressure_vessel",
+        "industrial",
+        "kenney"
+      ]
+    },
+    "tree.glb": {
+      "name": "tree.glb",
+      "source_filename": "tree_default.glb",
+      "source_pack": "nature-kit",
+      "source_pack_url": "https://kenney.nl/assets/nature-kit",
+      "source_pack_description": "Kenney Nature Kit (trees, rocks, bushes, foliage)",
+      "filesize_kb": 9.21,
+      "triangle_count": 114,
+      "procedural": false,
+      "origin": "Kenney.nl (CC0 1.0 Universal)",
+      "license": "CC0 1.0 Universal (Public Domain)",
+      "description": "Kenney stylized deciduous tree with layered foliage canopy and trunk",
+      "tags": [
+        "tree",
+        "foliage",
+        "nature",
+        "kenney"
+      ]
+    },
+    "tree_oak.glb": {
+      "name": "tree_oak.glb",
+      "source_filename": "tree_oak.glb",
+      "source_pack": "nature-kit",
+      "source_pack_url": "https://kenney.nl/assets/nature-kit",
+      "source_pack_description": "Kenney Nature Kit (trees, rocks, bushes, foliage)",
+      "filesize_kb": 14.3,
+      "triangle_count": 196,
+      "procedural": false,
+      "origin": "Kenney.nl (CC0 1.0 Universal)",
+      "license": "CC0 1.0 Universal (Public Domain)",
+      "description": "Kenney stylized oak tree with wide crown",
+      "tags": [
+        "tree",
+        "oak",
+        "nature",
+        "kenney"
+      ]
+    },
+    "bush.glb": {
+      "name": "bush.glb",
+      "source_filename": "plant_bushDetailed.glb",
+      "source_pack": "nature-kit",
+      "source_pack_url": "https://kenney.nl/assets/nature-kit",
+      "source_pack_description": "Kenney Nature Kit (trees, rocks, bushes, foliage)",
+      "filesize_kb": 9.93,
+      "triangle_count": 104,
+      "procedural": false,
+      "origin": "Kenney.nl (CC0 1.0 Universal)",
+      "license": "CC0 1.0 Universal (Public Domain)",
+      "description": "Kenney detailed stylized shrub / bush",
+      "tags": [
+        "bush",
+        "shrub",
+        "foliage",
+        "nature",
+        "kenney"
+      ]
+    },
+    "rock_large.glb": {
+      "name": "rock_large.glb",
+      "source_filename": "rock_largeA.glb",
+      "source_pack": "nature-kit",
+      "source_pack_url": "https://kenney.nl/assets/nature-kit",
+      "source_pack_description": "Kenney Nature Kit (trees, rocks, bushes, foliage)",
+      "filesize_kb": 7.38,
+      "triangle_count": 80,
+      "procedural": false,
+      "origin": "Kenney.nl (CC0 1.0 Universal)",
+      "license": "CC0 1.0 Universal (Public Domain)",
+      "description": "Kenney large faceted diorama boulder",
+      "tags": [
+        "rock",
+        "boulder",
+        "stone",
+        "nature",
+        "kenney"
+      ]
+    },
+    "rock_small.glb": {
+      "name": "rock_small.glb",
+      "source_filename": "rock_smallA.glb",
+      "source_pack": "nature-kit",
+      "source_pack_url": "https://kenney.nl/assets/nature-kit",
+      "source_pack_description": "Kenney Nature Kit (trees, rocks, bushes, foliage)",
+      "filesize_kb": 2.97,
+      "triangle_count": 16,
+      "procedural": false,
+      "origin": "Kenney.nl (CC0 1.0 Universal)",
+      "license": "CC0 1.0 Universal (Public Domain)",
+      "description": "Kenney small diorama stone",
+      "tags": [
+        "rock",
+        "stone",
+        "pebble",
+        "nature",
+        "kenney"
+      ]
+    },
+    "cavern.glb": {
+      "name": "cavern.glb",
+      "source_filename": "cliff_cave_rock.glb",
+      "source_pack": "nature-kit",
+      "source_pack_url": "https://kenney.nl/assets/nature-kit",
+      "source_pack_description": "Kenney Nature Kit (trees, rocks, bushes, foliage)",
+      "filesize_kb": 5.35,
+      "triangle_count": 64,
+      "procedural": false,
+      "origin": "Kenney.nl (CC0 1.0 Universal)",
+      "license": "CC0 1.0 Universal (Public Domain)",
+      "description": "Kenney natural cave / subterranean rock cavity",
+      "tags": [
+        "cavern",
+        "cave",
+        "aquifer",
+        "rock",
+        "kenney"
+      ]
+    },
+    "cavern_block.glb": {
+      "name": "cavern_block.glb",
+      "source_filename": "cliff_blockCave_rock.glb",
+      "source_pack": "nature-kit",
+      "source_pack_url": "https://kenney.nl/assets/nature-kit",
+      "source_pack_description": "Kenney Nature Kit (trees, rocks, bushes, foliage)",
+      "filesize_kb": 5.3,
+      "triangle_count": 56,
+      "procedural": false,
+      "origin": "Kenney.nl (CC0 1.0 Universal)",
+      "license": "CC0 1.0 Universal (Public Domain)",
+      "description": "Kenney cliff cave block rock",
+      "tags": [
+        "cavern",
+        "block",
+        "rock",
+        "kenney"
+      ]
+    },
+    "fence.glb": {
+      "name": "fence.glb",
+      "source_filename": "fence.glb",
+      "source_pack": "city-kit-suburban",
+      "source_pack_url": "https://kenney.nl/assets/city-kit-suburban",
+      "source_pack_description": "Kenney City Kit Suburban (suburban houses, fences)",
+      "filesize_kb": 9.45,
+      "triangle_count": 88,
+      "procedural": false,
+      "origin": "Kenney.nl (CC0 1.0 Universal)",
+      "license": "CC0 1.0 Universal (Public Domain)",
+      "description": "Kenney suburban wooden fence segment",
+      "tags": [
+        "fence",
+        "suburban",
+        "prop",
+        "kenney"
+      ]
+    }
+  }
+}

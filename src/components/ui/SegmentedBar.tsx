@@ -24,9 +24,9 @@ export function SegmentedBar({
     if (variant === "amber") return "bg-primary-container shadow-[0_0_4px_#f59e0b]";
     if (variant === "green") return "bg-secondary shadow-[0_0_4px_#4edea3]";
 
-    // Dynamic warning (e.g. for budget: green < 80%, amber >= 80%, red >= 100%)
-    if (ratio >= 1.0) return "bg-error shadow-[0_0_4px_#ffb4ab]";
-    if (ratio >= 0.8) return "bg-primary-container shadow-[0_0_4px_#f59e0b]";
+    // Dynamic warning (Phase 8: green < 60%, amber 60–80%, red > 80%)
+    if (ratio > 0.8) return "bg-error shadow-[0_0_4px_#ffb4ab]";
+    if (ratio >= 0.6) return "bg-primary-container shadow-[0_0_4px_#f59e0b]";
     return "bg-secondary shadow-[0_0_4px_#4edea3]";
   }
 

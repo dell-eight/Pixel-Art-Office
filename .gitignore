@@ -14,6 +14,14 @@ next-env.d.ts
 
 # runtime data (generated keyframes, clips, reels, sqlite fallback db)
 data/
+outputs/
+renders/
+models/
+*.mp4
+*.glb
+*.blend
+*.wav
+*.mp3
 prisma/*.db
 prisma/*.db-journal
 
@@ -26,3 +34,6 @@ public/assets/packs/*
 Thumbs.db
 coverage/
 *.log
+
+__pycache__/
+*.pyc

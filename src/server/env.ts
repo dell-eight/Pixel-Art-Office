@@ -1,4 +1,6 @@
 import "dotenv/config";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 
@@ -21,20 +23,30 @@ const EnvSchema = z.object({
   MOCK_STAGE_MS: z.coerce.number().int().min(0).default(4000),
   MOCK_AUTO_APPROVE: boolDefaultFalse,
   DATA_DIR: z.string().default("./data"),
+  OUTPUT_DIR: optStr,
+  MODELS_DIR: optStr,
   FFMPEG_PATH: optStr,
+  IMAGE_TIMEOUT_MS: z.coerce.number().int().positive().default(45000),
+  TEXT_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
+  AUDIO_TIMEOUT_MS: z.coerce.number().int().positive().default(60000),
+  VIDEO_TIMEOUT_MS: z.coerce.number().int().positive().default(300000),
   GEMINI_API_KEY: optStr,
   ELEVENLABS_API_KEY: optStr,
   VIDU_API_KEY: optStr,
   OPENAI_API_KEY: optStr,
   KLING_API_KEY: optStr,
+  FAL_KEY: optStr,
+  FAL_3D_MODEL: z.string().default("fal-ai/trellis"),
   GEMINI_TEXT_MODEL: optStr,
   GEMINI_IMAGE_MODEL: optStr,
+  GEMINI_VIDEO_MODEL: optStr,
   VEO_MODEL: optStr,
   VIDU_MODEL: optStr,
   ELEVENLABS_MODEL: optStr,
   ELEVENLABS_VOICE_ID: optStr,
   BUDGET_CAP_PHP: z.coerce.number().positive().default(6000),
   FX_USD_PHP: z.coerce.number().positive().default(58),
+  MAX_REELS_IN_FLIGHT: z.coerce.number().int().positive().default(1),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
@@ -54,4 +66,26 @@ export function env(): Env {
 
 export function dataDir(): string {
   return path.resolve(/*turbopackIgnore: true*/ process.cwd(), env().DATA_DIR);
+}
+
+export function outputDir(): string {
+  const configured = env().OUTPUT_DIR;
+  const dir = configured
+    ? path.resolve(configured)
+    : process.platform === "win32"
+      ? "C:\\Blender\\PixelArtOffice_Outputs"
+      : path.join(os.tmpdir(), "Pixel-Art-Office-Data", "outputs");
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+export function modelsDir(): string {
+  const configured = env().MODELS_DIR;
+  const dir = configured
+    ? path.resolve(configured)
+    : process.platform === "win32"
+      ? "C:\\Pixel-Art-Office-Data\\models"
+      : path.join(os.tmpdir(), "Pixel-Art-Office-Data", "models");
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
 }

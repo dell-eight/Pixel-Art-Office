@@ -17,21 +17,30 @@ export interface KeyframeItem {
   index: number;
   addObject?: string;
   revised?: boolean;
+  provider?: string;
+  model?: string;
+  cached?: boolean;
+  costEstUsd?: number;
+  costActualUsd?: number;
+  seed?: number;
 }
 
 export interface GateReviewSubmission {
   decision: "approved" | "request_changes" | "rejected";
   comment?: string;
   frameIndex?: number;
+  targetStage?: "script" | "keyframe" | "voice" | "shot";
   editedScript?: Script;
 }
 
 export interface GateReviewPanelProps {
   jobId: string;
   jobTitle: string;
-  gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW";
+  gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW";
   script?: Script | null;
   keyframes?: KeyframeItem[];
+  finalVideoArtifactId?: string;
+  posterArtifactId?: string;
   gateHistory?: GateDecisionItem[];
   compact?: boolean;
   onSubmit: (payload: GateReviewSubmission) => Promise<void> | void;
@@ -43,16 +52,31 @@ export function GateReviewPanel({
   gate,
   script,
   keyframes = [],
+  finalVideoArtifactId,
+  posterArtifactId,
   gateHistory = [],
   compact = false,
   onSubmit,
 }: GateReviewPanelProps) {
   const [comment, setComment] = useState("");
   const [selectedFrame, setSelectedFrame] = useState<number | undefined>(undefined);
+  const [targetStage, setTargetStage] = useState<"script" | "keyframe" | "voice" | "shot">("shot");
   const [draftScript, setDraftScript] = useState<Script | null>(script ?? null);
   const [isDirty, setIsDirty] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [gate2Estimate, setGate2Estimate] = useState<any>(null);
+
+  useEffect(() => {
+    if (gate === "KEYFRAME_REVIEW") {
+      fetch(`/api/budget/estimate?keyframes=${keyframes.length || 5}&duration=25`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.ok) setGate2Estimate(d);
+        })
+        .catch(() => {});
+    }
+  }, [gate, keyframes.length]);
 
   useEffect(() => {
     setDraftScript(script ?? null);
@@ -103,6 +127,7 @@ export function GateReviewPanel({
         decision,
         comment: trimmed || undefined,
         frameIndex: gate === "KEYFRAME_REVIEW" ? selectedFrame : undefined,
+        targetStage: gate === "FINAL_REVIEW" && decision === "request_changes" ? targetStage : undefined,
         editedScript: validatedScript,
       });
       setComment("");
@@ -120,7 +145,13 @@ export function GateReviewPanel({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-primary font-bold text-label-sm">
             <span className="material-symbols-outlined text-[16px]">gavel</span>
-            <span>{gate === "SCRIPT_REVIEW" ? "GATE 1: SCRIPT REVIEW" : "GATE 2: KEYFRAME REVIEW"}</span>
+            <span>
+              {gate === "SCRIPT_REVIEW"
+                ? "GATE 1: SCRIPT REVIEW"
+                : gate === "KEYFRAME_REVIEW"
+                  ? "GATE 2: KEYFRAME REVIEW"
+                  : "GATE 3: FINAL CUT REVIEW"}
+            </span>
           </div>
           <span className="text-label-xs text-on-surface-variant truncate max-w-[160px]">{jobTitle}</span>
         </div>
@@ -263,6 +294,92 @@ export function GateReviewPanel({
               No keyframe images recorded yet.
             </div>
           )}
+
+          {/* Gate 2 Pre-flight Cost Estimate Breakdown */}
+          {gate2Estimate?.estimate?.breakdown && (
+            <div className="p-2.5 bg-surface-container border border-[#272a3b] rounded space-y-2 font-mono text-[11px]">
+              <div className="flex items-center justify-between text-label-xs">
+                <span className="font-bold text-outline uppercase flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[14px] text-primary">price_change</span>
+                  DOWNSTREAM STAGE ESTIMATE (GATE 2)
+                </span>
+                <span className="text-primary font-bold">
+                  Total Reel Est: ₱{gate2Estimate.estimate.totalEstPhp.toFixed(2)} (${gate2Estimate.estimate.totalEstUsd.toFixed(3)} USD)
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px]">
+                <div className="p-1.5 bg-surface-container-lowest rounded border border-[#272a3b]">
+                  <span className="text-outline block truncate">Voice ({gate2Estimate.estimate.breakdown.voice.provider})</span>
+                  <span className="font-bold text-on-surface">₱{gate2Estimate.estimate.breakdown.voice.estPhp.toFixed(2)}</span>
+                  <span className="text-outline text-[9px] block">(${gate2Estimate.estimate.breakdown.voice.estUsd.toFixed(4)})</span>
+                </div>
+                <div className="p-1.5 bg-surface-container-lowest rounded border border-[#272a3b]">
+                  <span className="text-outline block truncate">Video ({gate2Estimate.estimate.breakdown.video.provider})</span>
+                  <span className="font-bold text-on-surface">₱{gate2Estimate.estimate.breakdown.video.estPhp.toFixed(2)}</span>
+                  <span className="text-outline text-[9px] block">(${gate2Estimate.estimate.breakdown.video.estUsd.toFixed(4)})</span>
+                </div>
+                <div className="p-1.5 bg-surface-container-lowest rounded border border-[#272a3b]">
+                  <span className="text-outline block truncate">Social ({gate2Estimate.estimate.breakdown.social.provider})</span>
+                  <span className="font-bold text-on-surface">₱{gate2Estimate.estimate.breakdown.social.estPhp.toFixed(2)}</span>
+                  <span className="text-outline text-[9px] block">(${gate2Estimate.estimate.breakdown.social.estUsd.toFixed(4)})</span>
+                </div>
+                <div className="p-1.5 bg-surface-container-lowest rounded border border-[#272a3b]">
+                  <span className="text-outline block truncate">Month Cap Impact</span>
+                  <span className={`font-bold ${gate2Estimate.isHardStopAt100 ? "text-error" : gate2Estimate.isWarningAt80 ? "text-tertiary" : "text-secondary"}`}>
+                    {Math.round(gate2Estimate.projectedRatio * 100)}% of ₱{gate2Estimate.budgetCapPhp}
+                  </span>
+                  <span className="text-outline text-[9px] block">₱{gate2Estimate.projectedMonthSpendPhp.toFixed(2)} proj.</span>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Gate 3: Final Cut Video Preview & Target Stage Routing */}
+      {gate === "FINAL_REVIEW" && (
+        <div className="space-y-2">
+          <div className="text-label-xs text-outline uppercase">Final Cut Video</div>
+          {finalVideoArtifactId ? (
+            <video
+              controls
+              preload="metadata"
+              src={`/api/artifacts/${finalVideoArtifactId}`}
+              poster={posterArtifactId ? `/api/artifacts/${posterArtifactId}` : undefined}
+              className="w-full max-h-56 rounded border border-[#272a3b] bg-black shadow-inner"
+            />
+          ) : (
+            <div className="p-3 bg-surface-container-lowest border border-[#272a3b] rounded text-label-xs text-outline text-center">
+              Final video assembly in progress...
+            </div>
+          )}
+
+          <div className="space-y-1 pt-1">
+            <span className="text-[10px] text-outline uppercase block">
+              If Requesting Changes, route back to stage:
+            </span>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {[
+                { id: "script", label: "Script (Sam)" },
+                { id: "keyframe", label: "Keyframes (Mia)" },
+                { id: "voice", label: "Voice (Vox)" },
+                { id: "shot", label: "Shots (Kai)" },
+              ].map((st) => (
+                <button
+                  type="button"
+                  key={st.id}
+                  onClick={() => setTargetStage(st.id as any)}
+                  className={`p-1.5 rounded border text-[10px] font-bold transition-colors ${
+                    targetStage === st.id
+                      ? "border-primary bg-primary/20 text-primary"
+                      : "border-[#272a3b] bg-surface-container-lowest text-on-surface-variant hover:text-on-surface"
+                  }`}
+                >
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 

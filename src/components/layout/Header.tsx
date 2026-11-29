@@ -6,25 +6,33 @@ import { SegmentedBar } from "@/components/ui/SegmentedBar";
 export interface HeaderProps {
   budgetMtdPhp: number;
   budgetCapPhp: number;
+  todaySpendPhp?: number;
+  forecastMonthEndPhp?: number;
   inFlightCount: number;
+  queuedCount?: number;
   isPaused: boolean;
   onTogglePause: () => void;
   activeStage?: string;
   isMockMode?: boolean;
   onResetDemo?: () => void;
   isResetting?: boolean;
+  onOpenShortcuts?: () => void;
 }
 
 export function Header({
   budgetMtdPhp,
   budgetCapPhp,
+  todaySpendPhp = 0,
+  forecastMonthEndPhp = 0,
   inFlightCount,
+  queuedCount = 0,
   isPaused,
   onTogglePause,
   activeStage,
   isMockMode = false,
   onResetDemo,
   isResetting = false,
+  onOpenShortcuts,
 }: HeaderProps) {
   const [timeStr, setTimeStr] = useState<string>("");
 
@@ -43,8 +51,8 @@ export function Header({
   }, []);
 
   const ratio = budgetMtdPhp / (budgetCapPhp || 1);
-  const isWarn = ratio >= 0.8;
-  const isStop = ratio >= 1.0;
+  const isAmber = ratio >= 0.6 && ratio <= 0.8;
+  const isRed = ratio > 0.8;
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 bg-[#0b0d19] text-on-surface border-b border-[#272a3b] shadow-[0_4px_12px_rgba(0,0,0,0.5)]">
@@ -74,7 +82,7 @@ export function Header({
           {/* Queue Count */}
           <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 bg-surface-container-low border border-[#272a3b] rounded">
             <span className="font-mono text-label-sm text-tertiary">
-              Queue: {inFlightCount} in flight
+              Queue: {inFlightCount} in flight{queuedCount > 0 ? `, ${queuedCount} queued` : ""}
             </span>
           </div>
 
@@ -91,14 +99,15 @@ export function Header({
 
         {/* Right HUD: Budget Meter and Controls */}
         <div className="flex items-center gap-3 shrink-0">
-          {/* Budget Meter */}
+          {/* Budget Meter with Tooltip */}
           <div
-            className={`flex items-center gap-2 px-3 py-1 bg-surface-container-low rounded border transition-colors ${
-              isStop
-                ? "border-error shadow-[0_0_8px_rgba(255,180,171,0.2)]"
-                : isWarn
-                  ? "border-primary shadow-[0_0_8px_rgba(245,158,11,0.2)]"
-                  : "border-[#272a3b]"
+            title={`Today's Spend: ₱${todaySpendPhp.toLocaleString()} | Month-End Forecast: ₱${forecastMonthEndPhp.toLocaleString()} (Manila reset: 00:00 1st)`}
+            className={`group relative flex items-center gap-2 px-3 py-1 bg-surface-container-low rounded border transition-colors cursor-pointer ${
+              isRed
+                ? "border-error shadow-[0_0_8px_rgba(255,180,171,0.25)]"
+                : isAmber
+                  ? "border-primary shadow-[0_0_8px_rgba(245,158,11,0.25)]"
+                  : "border-secondary/50 shadow-[0_0_8px_rgba(78,222,163,0.15)]"
             }`}
           >
             <div className="flex flex-col text-right">
@@ -106,7 +115,7 @@ export function Header({
                 <span className="font-mono text-label-xs text-on-surface-variant">est.</span>
                 <span
                   className={`font-mono text-headline-sm font-bold ${
-                    isStop ? "text-error" : isWarn ? "text-primary" : "text-on-surface"
+                    isRed ? "text-error" : isAmber ? "text-primary" : "text-secondary"
                   }`}
                 >
                   ₱{budgetMtdPhp.toLocaleString()}
@@ -122,7 +131,43 @@ export function Header({
                 className="justify-end scale-90 -mr-1"
               />
             </div>
+
+            {/* Hover Tooltip */}
+            <div className="absolute right-0 top-full mt-2 hidden group-hover:flex flex-col gap-1 w-64 p-2.5 bg-[#121526] border border-[#3b4058] rounded shadow-xl z-50 text-left pointer-events-none">
+              <div className="flex items-center justify-between text-label-xs font-mono border-b border-[#272a3b] pb-1">
+                <span className="text-on-surface-variant">MONTHLY BUDGET</span>
+                <span className={`font-bold ${isRed ? "text-error" : isAmber ? "text-primary" : "text-secondary"}`}>
+                  {Math.round(ratio * 100)}% SPENT
+                </span>
+              </div>
+              <div className="flex justify-between items-center text-label-xs font-mono pt-0.5">
+                <span className="text-on-surface-variant">Today's Spend:</span>
+                <span className="text-on-surface font-bold">₱{todaySpendPhp.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between items-center text-label-xs font-mono">
+                <span className="text-on-surface-variant">Month-End Forecast:</span>
+                <span className={`font-bold ${forecastMonthEndPhp > budgetCapPhp ? "text-error" : "text-secondary"}`}>
+                  ₱{forecastMonthEndPhp.toLocaleString()}
+                </span>
+              </div>
+              <div className="text-[10px] text-outline pt-1 font-mono">
+                * Resets 00:00 1st of month (Asia/Manila)
+              </div>
+            </div>
           </div>
+
+          {/* Shortcuts Help Button */}
+          {onOpenShortcuts && (
+            <button
+              type="button"
+              aria-label="Keyboard Shortcuts (?)"
+              onClick={onOpenShortcuts}
+              title="Keyboard Shortcuts (?)"
+              className="w-7 h-7 font-mono text-label-sm font-bold rounded border border-[#272a3b] bg-surface-container-high text-on-surface-variant hover:text-primary hover:border-primary/50 flex items-center justify-center select-none transition-all active:translate-y-[1px]"
+            >
+              ?
+            </button>
+          )}
 
           {/* Reset Demo Button (MOCK_MODE only) */}
           {isMockMode && onResetDemo && (

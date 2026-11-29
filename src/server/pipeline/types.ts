@@ -15,6 +15,9 @@ export const JOB_STATES = [
   "VOICING",
   "ANIMATING",
   "EDITING",
+  "FINAL_REVIEW",
+  "FINAL_VIDEO_REVIEW",
+  "NEEDS_HUMAN_REVIEW",
   "SOCIAL",
   "READY_TO_POST",
   "DONE",
@@ -25,7 +28,7 @@ export const JOB_STATES = [
 
 export type JobState = (typeof JOB_STATES)[number];
 
-export const GATES = ["SCRIPT_REVIEW", "KEYFRAME_REVIEW"] as const;
+export const GATES = ["SCRIPT_REVIEW", "KEYFRAME_REVIEW", "FINAL_REVIEW"] as const;
 export type GateName = (typeof GATES)[number];
 export type GateDecisionKind = "approved" | "request_changes" | "rejected";
 

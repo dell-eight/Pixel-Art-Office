@@ -3,6 +3,11 @@
  * implemented in its phase (Gemini text: 1, Gemini image: 4, ElevenLabs: 5,
  * Veo + Vidu Q2: 6). OpenAI and Kling stay stubs for the MVP.
  */
+import { ElevenLabsTTSProvider } from "./elevenlabs";
+import { GeminiImageProvider, GeminiTextProvider } from "./gemini";
+import { GeminiTTSProvider } from "./geminiTts";
+import { VeoVideoProvider } from "./veo";
+import { ViduStartEndVideoProvider } from "./vidu";
 import {
   NotImplementedProviderError,
   type ImageProvider,
@@ -61,13 +66,16 @@ const firstLast916 = (maxSeconds: number): VideoCapabilities => ({
 });
 
 export const realProviders = {
-  text: { gemini: textStub("gemini"), openai: textStub("openai") },
-  image: { gemini: imageStub("gemini"), openai: imageStub("openai") },
+  text: { gemini: new GeminiTextProvider(), openai: textStub("openai") },
+  image: { gemini: new GeminiImageProvider(), openai: imageStub("openai") },
   // capabilities are placeholders until verified against provider docs in phase 6
   video: {
-    veo: videoStub("veo", firstLast916(8)),
-    vidu: videoStub("vidu", firstLast916(8)),
+    vidu: new ViduStartEndVideoProvider(),
+    veo: new VeoVideoProvider(),
     kling: videoStub("kling", firstLast916(10)),
   },
-  tts: { elevenlabs: ttsStub("elevenlabs") },
+  tts: {
+    elevenlabs: new ElevenLabsTTSProvider(),
+    gemini: new GeminiTTSProvider(),
+  },
 };

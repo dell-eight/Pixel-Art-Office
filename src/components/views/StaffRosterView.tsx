@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { PixelAvatar } from "@/components/office/PixelAvatar";
 import { DiodeChip } from "@/components/ui/DiodeChip";
 import { MechanicalButton } from "@/components/ui/MechanicalButton";
 import type { Role } from "@/shared/roster";
@@ -66,10 +67,10 @@ export function StaffRosterView({ staff, onSaveSkill, onRollbackSkill }: StaffRo
   };
 
   return (
-    <div className="flex h-[calc(100vh-6.5rem)] gap-4 overflow-hidden">
+    <div className="flex w-full h-full min-h-0 min-w-0 gap-3 md:gap-4 overflow-hidden">
       {/* Staff Grid */}
-      <div className="flex-1 min-w-0 flex flex-col bg-surface-container-low border border-[#272a3b] rounded-lg shadow-xl overflow-hidden">
-        <div className="flex items-center justify-between px-4 py-2 bg-surface-container border-b border-[#272a3b]">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col bg-surface-container-low border border-[#272a3b] rounded-lg shadow-xl overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-2 bg-surface-container border-b border-[#272a3b] shrink-0">
           <div className="flex items-center gap-3">
             <span className="font-headline font-bold text-headline-sm uppercase text-on-surface">
               STAFF ROSTER (8 AI EMPLOYEES)
@@ -113,8 +114,8 @@ export function StaffRosterView({ staff, onSaveSkill, onRollbackSkill }: StaffRo
                   </div>
 
                   <div className="flex items-center gap-3 mb-2">
-                    <div className="w-10 h-10 rounded border border-[#272a3b] bg-surface-container-lowest flex items-center justify-center font-headline font-bold text-primary">
-                      {emp.name[0]}
+                    <div className="w-[52px] h-[68px] rounded border border-[#272a3b] bg-surface-container-lowest flex items-center justify-center shrink-0 overflow-hidden">
+                      <PixelAvatar role={emp.id} status={emp.status} scale={2} />
                     </div>
                     <div>
                       <div className="font-headline font-bold text-headline-sm text-on-surface">
@@ -161,8 +162,8 @@ export function StaffRosterView({ staff, onSaveSkill, onRollbackSkill }: StaffRo
 
       {/* Right Employee Skill Editor Inspector */}
       {selectedStaff && (
-        <div className="w-80 lg:w-[22rem] xl:w-[25rem] min-w-0 flex flex-col bg-surface-container-low border border-[#272a3b] rounded-lg shadow-xl overflow-hidden shrink-0">
-          <div className="p-3 bg-surface-container border-b border-[#272a3b]">
+        <div className="w-80 lg:w-[22rem] xl:w-[25rem] min-w-0 min-h-0 h-full flex flex-col bg-surface-container-low border border-[#272a3b] rounded-lg shadow-xl overflow-hidden shrink-0">
+          <div className="p-3 bg-surface-container border-b border-[#272a3b] shrink-0">
             <div className="font-mono text-label-xs text-outline uppercase">SKILL EDITOR</div>
             <div className="font-headline font-bold text-headline-sm text-on-surface">
               {selectedStaff.name} ({selectedStaff.title})
@@ -183,7 +184,7 @@ export function StaffRosterView({ staff, onSaveSkill, onRollbackSkill }: StaffRo
             </div>
           </div>
 
-          <div className="flex-1 min-w-0 p-3 overflow-y-auto overflow-x-hidden space-y-3 font-mono">
+          <div className="flex-1 min-w-0 min-h-0 p-3 overflow-y-auto overflow-x-hidden space-y-3 font-mono">
             <div className="space-y-1">
               <label className="text-label-xs text-outline uppercase block">
                 SYSTEM PROMPT (ACTIVE v{selectedStaff.activeVersion})

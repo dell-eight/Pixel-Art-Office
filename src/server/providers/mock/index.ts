@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { runFfmpeg } from "@/server/ffmpeg";
 import type { Role } from "@/shared/roster";
-import { TEXT_FIXTURES } from "./fixtures";
+import { BUILD_UP_TEXT_FIXTURES, TEST_BUILD_UP_TEXT_FIXTURES, TEXT_FIXTURES } from "./fixtures";
 import type {
   CallMeta,
   ImageProvider,
@@ -13,6 +13,7 @@ import type {
   TextResult,
   TtsProvider,
   TtsResult,
+  TtsSynthesizeRequest,
   VideoCapabilities,
   VideoJobStatus,
   VideoProvider,
@@ -32,16 +33,64 @@ function hashInt(s: string): number {
   return createHash("sha1").update(s).digest().readUInt32BE(0);
 }
 
+/** Parses `PLACE "name" x=A-B% y=C-D%` / `REMOVE "name" ...` hints that the subtractive build puts in its prompts. */
+function parseRegions(text: string, verb: "PLACE" | "REMOVE") {
+  const re = new RegExp(`${verb} "([^"]+)" x=([\\d.]+)-([\\d.]+)% y=([\\d.]+)-([\\d.]+)%`, "g");
+  const out: { name: string; x0: number; x1: number; y0: number; y1: number }[] = [];
+  for (const m of text.matchAll(re)) {
+    out.push({ name: m[1], x0: Number(m[2]), x1: Number(m[3]), y0: Number(m[4]), y1: Number(m[5]) });
+  }
+  return out;
+}
+
 /* ----------------------------------------------------------------- text */
 
 export class MockTextProvider implements TextProvider {
   readonly name = "mock";
   async generate(req: TextRequest): Promise<TextResult> {
     const t0 = Date.now();
-    const fixture = TEXT_FIXTURES[req.role as Role];
+    const isBuildUp =
+      /build-up/i.test(req.user) ||
+      /build-up/i.test(req.system) ||
+      req.user.includes("baseScene") ||
+      req.user.includes("beatActors") ||
+      /60.*85/i.test(req.user) ||
+      /60.*80/i.test(req.user) ||
+      /8.*10/i.test(req.user) ||
+      /9.*13/i.test(req.user);
+
+    const isTestMode =
+      req.user.includes("test mode: 20-30s") ||
+      req.user.includes("test mode") ||
+      req.user.includes("(20..30)") ||
+      req.user.includes("4-5 beats") ||
+      req.user.includes("4 beats") ||
+      req.user.includes("4 edits total");
+
+    const dict = isBuildUp
+      ? isTestMode
+        ? TEST_BUILD_UP_TEXT_FIXTURES
+        : BUILD_UP_TEXT_FIXTURES
+      : TEXT_FIXTURES;
+    const fixture = dict[req.role as Role] ?? TEXT_FIXTURES[req.role as Role];
     if (fixture === undefined) throw new Error(`mock text: no fixture for role "${req.role}"`);
     const text = JSON.stringify(fixture, null, 2);
     return { text, meta: meta("tokens", Math.ceil((req.system.length + req.user.length + text.length) / 4), t0) };
+  }
+
+  async generateText(_req: any): Promise<{ text: string }> {
+    return {
+      text: JSON.stringify({
+        passed: true,
+        verdict: "PASS",
+        beatByBeatProgress: true,
+        physicallyConnected: true,
+        styleConsistent3D: true,
+        noVisualGlitches: true,
+        brokenBeats: [],
+        details: "Mock Vision QA passed: all beats show progressive cutaway additions without copying reference composition.",
+      }),
+    };
   }
 }
 
@@ -50,35 +99,113 @@ export class MockTextProvider implements TextProvider {
 const PALETTE = ["0xe4572e", "0xf3a712", "0x2a9d8f", "0x669bbc", "0xb56576", "0xa8c686", "0x6d597a"];
 
 /**
- * Mock images are drawn with ffmpeg: K0 = a flat "isometric room" placeholder,
- * each edit adds exactly one coloured block (= one object), keeping dimensions.
+ * Mock images are drawn with ffmpeg: K0 = a flat side-on cutaway placeholder
+ * (sky, green grass/grey concrete surface, brown soil cross-section layer),
+ * each edit adds exactly one coloured rigid block/pipe, keeping dimensions.
  */
 export class MockImageProvider implements ImageProvider {
   readonly name = "mock";
+  public lastAssembledPrompt?: string;
+  public lastStyleReferencePath?: string;
 
-  async textToImage(req: { prompt: string; size: ImageSize; outPath: string }): Promise<ImageResult> {
+  async textToImage(req: {
+    prompt: string;
+    size: ImageSize;
+    outPath: string;
+    seed?: number;
+    negativePrompt?: string;
+    styleBibleSummary?: string;
+    styleReferencePath?: string;
+    signal?: AbortSignal;
+  }): Promise<ImageResult> {
     const t0 = Date.now();
+    this.lastAssembledPrompt = [
+      req.styleReferencePath
+        ? `STYLE REFERENCE: Match the art style of the reference image exactly; do not copy its objects. (Reference path: ${req.styleReferencePath})`
+        : "",
+      req.styleBibleSummary ?? "",
+      req.prompt,
+      `Frame size ${req.size.width}x${req.size.height} vertical 9:16.`,
+      req.negativePrompt ? `Strictly avoid: ${req.negativePrompt}.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    this.lastStyleReferencePath = req.styleReferencePath;
+
     const { width: w, height: h } = req.size;
-    const floorY = Math.round(h * 0.55);
+    const cutawayY = Math.round(h * 0.5);
+    const placeBoxes = parseRegions(req.prompt, "PLACE").map((r, i) => {
+      const x = Math.round((r.x0 / 100) * w);
+      const y = Math.round((r.y0 / 100) * h);
+      const bw = Math.max(2, Math.round(((r.x1 - r.x0) / 100) * w));
+      const bh = Math.max(2, Math.round(((r.y1 - r.y0) / 100) * h));
+      const color = PALETTE[hashInt(r.name) % PALETTE.length];
+      return `drawbox=x=${x}:y=${y}:w=${bw}:h=${bh}:color=${color}:t=fill,drawbox=x=${x}:y=${y}:w=${bw}:h=${bh}:color=0x222222:t=3`;
+    });
     const vf = [
-      `drawbox=x=0:y=${floorY}:w=${w}:h=${h - floorY}:color=0xd9c5a0:t=fill`, // floor
-      `drawbox=x=0:y=0:w=${Math.round(w * 0.06)}:h=${floorY}:color=0xb8a98a:t=fill`, // left wall edge
-      `drawbox=x=${Math.round(w * 0.3)}:y=${floorY - Math.round(h * 0.08)}:w=${Math.round(w * 0.4)}:h=${Math.round(h * 0.03)}:color=0x8b5a2b:t=fill`, // desk top
-      `drawbox=x=${Math.round(w * 0.32)}:y=${floorY - Math.round(h * 0.05)}:w=${Math.round(w * 0.02)}:h=${Math.round(h * 0.07)}:color=0x6b4423:t=fill`,
-      `drawbox=x=${Math.round(w * 0.66)}:y=${floorY - Math.round(h * 0.05)}:w=${Math.round(w * 0.02)}:h=${Math.round(h * 0.07)}:color=0x6b4423:t=fill`,
+      `drawbox=x=0:y=${cutawayY}:w=${w}:h=${h - cutawayY}:color=0x78350f:t=fill`, // flat brown soil layer
+      `drawbox=x=0:y=${cutawayY - 20}:w=${w}:h=20:color=0x22c55e:t=fill`, // green grass
+      `drawbox=x=0:y=${cutawayY - 40}:w=${Math.round(w * 0.4)}:h=20:color=0x94a3b8:t=fill`, // grey concrete
+      `drawbox=x=${Math.round(w * 0.45)}:y=${cutawayY - 180}:w=${Math.round(w * 0.3)}:h=140:color=0xffedd5:t=fill`, // house body
+      `drawbox=x=${Math.round(w * 0.42)}:y=${cutawayY - 220}:w=${Math.round(w * 0.36)}:h=40:color=0xea580c:t=fill`, // orange roof
+      ...placeBoxes, // Build-Up subtractive build: every part of the finished system, in Dan's regions
     ].join(",");
-    await runFfmpeg(["-f", "lavfi", "-i", `color=c=0xf2e8cf:s=${w}x${h}`, "-vf", vf, "-frames:v", "1", req.outPath]);
+    await runFfmpeg(["-f", "lavfi", "-i", `color=c=0x38bdf8:s=${w}x${h}`, "-vf", vf, "-frames:v", "1", req.outPath]);
     return { path: req.outPath, size: req.size, meta: meta("images", 1, t0) };
   }
 
-  async editImage(req: { inputPath: string; instruction: string; outPath: string }): Promise<ImageResult> {
+  async editImage(req: {
+    inputPath: string;
+    instruction: string;
+    outPath: string;
+    neighborAfterPath?: string;
+    size?: ImageSize;
+    seed?: number;
+    negativePrompt?: string;
+    styleBibleSummary?: string;
+    styleReferencePath?: string;
+    signal?: AbortSignal;
+  }): Promise<ImageResult> {
     const t0 = Date.now();
+    this.lastAssembledPrompt = [
+      req.styleReferencePath
+        ? `STYLE REFERENCE: Match the art style of the reference image exactly; do not copy its objects. (Reference path: ${req.styleReferencePath})`
+        : "",
+      "Keep the exact camera angle, framing, color palette, lighting, structural shell, and every existing object identical.",
+      req.styleBibleSummary ?? "",
+      `Apply ONLY this change: ${req.instruction}`,
+      req.negativePrompt ? `Strictly avoid: ${req.negativePrompt}.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    this.lastStyleReferencePath = req.styleReferencePath;
+
     const size = await pngSize(req.inputPath);
+    const removes = parseRegions(req.instruction, "REMOVE");
+    if (removes.length > 0) {
+      // Subtractive build: erase the named part by painting the background that was behind it.
+      const cutawayY = Math.round(size.height * 0.5);
+      const filters: string[] = [];
+      for (const r of removes) {
+        const x = Math.round((r.x0 / 100) * size.width) - 4;
+        const y0 = Math.round((r.y0 / 100) * size.height) - 4;
+        const y1 = Math.round((r.y1 / 100) * size.height) + 4;
+        const bw = Math.round(((r.x1 - r.x0) / 100) * size.width) + 8;
+        const paint = (ya: number, yb: number, color: string) => {
+          if (yb - ya > 0) filters.push(`drawbox=x=${Math.max(0, x)}:y=${Math.max(0, ya)}:w=${bw}:h=${yb - ya}:color=${color}:t=fill`);
+        };
+        paint(y0, Math.min(y1, cutawayY - 20), "0x38bdf8"); // sky above the grass
+        paint(Math.max(y0, cutawayY - 20), Math.min(y1, cutawayY), "0x22c55e"); // grass strip
+        paint(Math.max(y0, cutawayY), y1, "0x78350f"); // soil
+      }
+      await runFfmpeg(["-i", req.inputPath, "-vf", filters.join(","), "-frames:v", "1", req.outPath]);
+      return { path: req.outPath, size, meta: meta("images", 1, t0) };
+    }
     const hsh = hashInt(req.instruction);
     const bw = Math.round(size.width * (0.12 + (hsh % 7) / 100));
     const bh = Math.round(size.height * (0.06 + ((hsh >>> 3) % 5) / 100));
     const x = Math.round((size.width - bw) * (((hsh >>> 6) % 100) / 100));
-    const y = Math.round(size.height * 0.4 + (size.height * 0.45 - bh) * (((hsh >>> 13) % 100) / 100));
+    const y = Math.round(size.height * 0.5 + (size.height * 0.45 - bh) * (((hsh >>> 13) % 100) / 100));
     const color = PALETTE[(hsh >>> 20) % PALETTE.length];
     const vf = `drawbox=x=${x}:y=${y}:w=${bw}:h=${bh}:color=${color}:t=fill,drawbox=x=${x}:y=${y}:w=${bw}:h=${bh}:color=0x222222:t=6`;
     await runFfmpeg(["-i", req.inputPath, "-vf", vf, "-frames:v", "1", req.outPath]);
@@ -169,7 +296,9 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
 /** Mock voice = soft tone "syllables" matching the word timestamps (real WAV via ffmpeg). */
 export class MockTtsProvider implements TtsProvider {
   readonly name = "mock";
-  async synthesize(req: { text: string; voiceId?: string; outPath: string }): Promise<TtsResult> {
+  public lastSynthesizeRequest?: TtsSynthesizeRequest;
+  async synthesize(req: TtsSynthesizeRequest): Promise<TtsResult> {
+    this.lastSynthesizeRequest = req;
     const t0 = Date.now();
     const words = mockWordTimestamps(req.text);
     const durationSec = round3((words.at(-1)?.end ?? 0) + 0.3);

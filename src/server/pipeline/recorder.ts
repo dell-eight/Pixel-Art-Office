@@ -1,4 +1,5 @@
 import type { Role } from "@/shared/roster";
+import { assertWithinBudget } from "./budget";
 
 export interface GateDecisionRecord {
   id?: string;
@@ -11,13 +12,14 @@ export interface RevisionRequest {
   id: string;
   comment: string;
   frameIndex?: number;
+  targetStage?: "script" | "keyframe" | "voice" | "shot";
 }
 
 /**
  * Gate check provider interface: returns whether a gate is approved, request_changes, rejected, or waiting.
  */
 export interface GateChecker {
-  checkGate(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW"): Promise<GateDecisionRecord>;
+  checkGate(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<GateDecisionRecord>;
 }
 
 export interface CachedStageRun {
@@ -32,18 +34,43 @@ export interface RecordedStudioEvent {
   progress?: number;
   fromDesk?: string;
   toDesk?: string;
-  gate?: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW";
+  gate?: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW";
   message?: string;
 }
 
-export function parseFramePrefix(comment?: string | null): { frameIndex?: number; cleanComment: string } {
-  const text = (comment ?? "").trim();
-  const match = text.match(/^\[Frame\s+K(\d+)\]\s*([\s\S]*)$/i);
-  if (!match) return { cleanComment: text };
-  return {
-    frameIndex: Number(match[1]),
-    cleanComment: match[2].trim(),
-  };
+export function parseFramePrefix(comment?: string | null): {
+  frameIndex?: number;
+  targetStage?: "script" | "keyframe" | "voice" | "shot";
+  cleanComment: string;
+} {
+  let text = (comment ?? "").trim();
+  let frameIndex: number | undefined;
+  let targetStage: "script" | "keyframe" | "voice" | "shot" | undefined;
+
+  const stageMatch = text.match(/^\[Stage:\s*(script|keyframe|voice|shot)\]\s*([\s\S]*)$/i);
+  if (stageMatch) {
+    targetStage = stageMatch[1].toLowerCase() as any;
+    text = stageMatch[2].trim();
+  }
+
+  const frameMatch = text.match(/^\[Frame\s+K(\d+)\]\s*([\s\S]*)$/i);
+  if (frameMatch) {
+    frameIndex = Number(frameMatch[1]);
+    text = frameMatch[2].trim();
+  }
+
+  return { frameIndex, targetStage, cleanComment: text };
+}
+
+export interface RecordedCostEntry {
+  stageRunId?: string;
+  provider: string;
+  model: string;
+  units: number;
+  unit: string;
+  estUsd: number;
+  actualUsd: number;
+  voiceId?: string;
 }
 
 /** Where the pipeline reports progress. DB-backed in the app, console-only as fallback. */
@@ -53,12 +80,15 @@ export interface Recorder {
   stageProgress?(stage: string, employee: Role, progress: number, message?: string): Promise<void>;
   stageEnd(runId: string, status: "done" | "error", output?: unknown, error?: string): Promise<void>;
   handoff?(fromDesk: string, toDesk: string, message?: string): Promise<void>;
-  gateWaiting?(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW", message?: string): Promise<void>;
+  gateWaiting?(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW", message?: string): Promise<void>;
   artifact(kind: string, filePath: string, mime: string, meta?: unknown): Promise<void>;
   log(level: "info" | "warn" | "error", employee: Role | null, message: string, data?: unknown): Promise<void>;
   findCachedRun?(stage: string, inputHash: string, opts?: { sameJobOnly?: boolean }): Promise<CachedStageRun | null>;
-  getGateDecision?(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW"): Promise<GateDecisionRecord>;
-  getLatestRevision?(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW"): Promise<RevisionRequest | null>;
+  getGateDecision?(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<GateDecisionRecord>;
+  getLatestRevision?(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<RevisionRequest | null>;
+  checkBudget?(estUsd: number): Promise<void>;
+  shouldUseDraftTier?(): Promise<boolean>;
+  recordCost?(entry: RecordedCostEntry): Promise<void>;
 }
 
 export class ConsoleRecorder implements Recorder {
@@ -67,27 +97,57 @@ export class ConsoleRecorder implements Recorder {
   private cache = new Map<string, CachedStageRun>();
   private runMeta = new Map<string, { stage: string; employee: Role; inputHash: string }>();
   private gateHistory: Record<
-    "SCRIPT_REVIEW" | "KEYFRAME_REVIEW",
-    Array<{ id: string; decision: "approved" | "request_changes" | "rejected"; comment?: string; frameIndex?: number }>
+    "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW",
+    Array<{ id: string; decision: "approved" | "request_changes" | "rejected"; comment?: string; frameIndex?: number; targetStage?: "script" | "keyframe" | "voice" | "shot" }>
   > = {
     SCRIPT_REVIEW: [],
     KEYFRAME_REVIEW: [],
+    FINAL_REVIEW: [],
   };
+  private budgetCapPhp?: number;
+  private fxUsdPhp: number;
+  private initialMtdUsd: number;
+  public enforceDraftAt80: boolean;
+  public forceDraftTier: boolean;
+  public perReelSoftCapPhp?: number;
+  public reelEstimatedPhp?: number;
   public readonly events: RecordedStudioEvent[] = [];
+  public readonly ledger: RecordedCostEntry[] = [];
 
-  constructor(private autoApproveGates = true) {}
+  constructor(
+    private autoApproveGates = true,
+    budgetOpts: {
+      budgetCapPhp?: number;
+      fxUsdPhp?: number;
+      initialMtdUsd?: number;
+      enforceDraftAt80?: boolean;
+      forceDraftTier?: boolean;
+      perReelSoftCapPhp?: number;
+      reelEstimatedPhp?: number;
+    } = {},
+  ) {
+    this.budgetCapPhp = budgetOpts.budgetCapPhp;
+    this.fxUsdPhp = budgetOpts.fxUsdPhp ?? 58;
+    this.initialMtdUsd = budgetOpts.initialMtdUsd ?? 0;
+    this.enforceDraftAt80 = budgetOpts.enforceDraftAt80 ?? true;
+    this.forceDraftTier = budgetOpts.forceDraftTier ?? false;
+    this.perReelSoftCapPhp = budgetOpts.perReelSoftCapPhp;
+    this.reelEstimatedPhp = budgetOpts.reelEstimatedPhp;
+  }
 
   setGateDecision(
-    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW",
+    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW",
     decision: "approved" | "request_changes" | "rejected",
     comment?: string,
     frameIndex?: number,
+    targetStage?: "script" | "keyframe" | "voice" | "shot",
   ) {
     this.gateHistory[gate].push({
       id: `gate-${++this.gSeq}`,
       decision,
       comment,
       frameIndex,
+      targetStage,
     });
   }
 
@@ -130,7 +190,7 @@ export class ConsoleRecorder implements Recorder {
     this.events.push({ kind: "handoff", fromDesk, toDesk, message });
   }
 
-  async gateWaiting(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW", message?: string) {
+  async gateWaiting(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW", message?: string) {
     this.events.push({ kind: "gate:waiting", gate, message: message ?? `Waiting at ${gate}` });
   }
 
@@ -147,7 +207,7 @@ export class ConsoleRecorder implements Recorder {
     return this.cache.get(`${stage}:${inputHash}`) ?? null;
   }
 
-  async getGateDecision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW"): Promise<GateDecisionRecord> {
+  async getGateDecision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<GateDecisionRecord> {
     const history = this.gateHistory[gate];
     const latest = history.at(-1);
     if (latest) return latest;
@@ -157,7 +217,7 @@ export class ConsoleRecorder implements Recorder {
     return { decision: "waiting" };
   }
 
-  async getLatestRevision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW"): Promise<RevisionRequest | null> {
+  async getLatestRevision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<RevisionRequest | null> {
     const history = this.gateHistory[gate];
     for (let i = history.length - 1; i >= 0; i--) {
       const h = history[i];
@@ -166,9 +226,35 @@ export class ConsoleRecorder implements Recorder {
           id: h.id,
           comment: h.comment ?? "",
           frameIndex: h.frameIndex,
+          targetStage: h.targetStage,
         };
       }
     }
     return null;
+  }
+
+  async checkBudget(estUsd: number): Promise<void> {
+    if (this.budgetCapPhp === undefined) return;
+    const spentUsd = this.initialMtdUsd + this.ledger.reduce((s, item) => s + item.actualUsd, 0);
+    assertWithinBudget({
+      mtdUsd: spentUsd,
+      nextEstUsd: estUsd,
+      fxUsdPhp: this.fxUsdPhp,
+      budgetCapPhp: this.budgetCapPhp,
+      reelEstPhp: this.reelEstimatedPhp,
+      perReelSoftCapPhp: this.perReelSoftCapPhp,
+    });
+  }
+
+  async shouldUseDraftTier(): Promise<boolean> {
+    if (this.forceDraftTier) return true;
+    if (!this.enforceDraftAt80 || this.budgetCapPhp === undefined) return false;
+    const spentUsd = this.initialMtdUsd + this.ledger.reduce((s, item) => s + item.actualUsd, 0);
+    const spentPhp = spentUsd * this.fxUsdPhp;
+    return (spentPhp / this.budgetCapPhp) >= 0.8;
+  }
+
+  async recordCost(entry: RecordedCostEntry): Promise<void> {
+    this.ledger.push(entry);
   }
 }

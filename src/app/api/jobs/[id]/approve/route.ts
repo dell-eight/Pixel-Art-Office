@@ -13,9 +13,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const { id } = await ctx.params;
   try {
     const e = env();
-    const { gate, decision, comment, frameIndex, editedScript } = await req.json();
+    const { gate, decision, comment, frameIndex, targetStage, editedScript } = await req.json();
 
-    if (!["SCRIPT_REVIEW", "KEYFRAME_REVIEW"].includes(gate)) {
+    if (!["SCRIPT_REVIEW", "KEYFRAME_REVIEW", "FINAL_REVIEW"].includes(gate)) {
       return Response.json({ error: "Invalid gate name" }, { status: 400 });
     }
     if (!["approved", "request_changes", "rejected"].includes(decision)) {
@@ -70,10 +70,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       }
     }
 
-    const storedComment =
-      typeof frameIndex === "number" && Number.isInteger(frameIndex) && frameIndex >= 0
-        ? `[Frame K${frameIndex}] ${cleanComment}`
-        : cleanComment || null;
+    let storedComment: string | null = cleanComment || null;
+    if (gate === "FINAL_REVIEW" && targetStage && ["script", "keyframe", "voice", "shot"].includes(targetStage)) {
+      storedComment = `[Stage: ${targetStage}] ${cleanComment}`;
+    } else if (typeof frameIndex === "number" && Number.isInteger(frameIndex) && frameIndex >= 0) {
+      storedComment = `[Frame K${frameIndex}] ${cleanComment}`;
+    }
 
     const gateRow = await prisma.gateDecision.create({
       data: {
@@ -88,7 +90,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     await prisma.logEntry.create({
       data: {
         jobId: id,
-        employeeId: gate === "KEYFRAME_REVIEW" ? "illustrator" : "scriptwriter",
+        employeeId:
+          gate === "FINAL_REVIEW" ? "editor" : gate === "KEYFRAME_REVIEW" ? "illustrator" : "scriptwriter",
         level: decision === "rejected" ? "warn" : "info",
         message: msg,
       },

@@ -1,10 +1,17 @@
 import type { PrismaClient } from "@prisma/client";
+import { env } from "@/server/env";
 import type { Role } from "@/shared/roster";
+import {
+  assertWithinBudget,
+  getDbMonthSpendUsd,
+  getBudgetSettings,
+} from "./budget";
 import { emitStudioEvent } from "./events";
 import {
   parseFramePrefix,
   type CachedStageRun,
   type GateDecisionRecord,
+  type RecordedCostEntry,
   type Recorder,
   type RevisionRequest,
 } from "./recorder";
@@ -23,6 +30,7 @@ const STAGE_ESTIMATES: Record<Role, { provider: string; model: string; units: nu
 /** Persists job state, stage runs, artifacts, ledger cost estimates and logs to SQL Server via Prisma, and emits SSE studio events. */
 export class DbRecorder implements Recorder {
   private runMeta = new Map<string, { stage: string; employee: Role }>();
+  private runsWithRecordedCost = new Set<string>();
 
   constructor(
     private db: PrismaClient,
@@ -30,6 +38,7 @@ export class DbRecorder implements Recorder {
     private echo = true,
     private autoApproveGates = false,
     private jobTitle = "",
+    public forceDraftTier = false,
   ) {}
 
   async setState(state: string, error?: string) {
@@ -37,7 +46,7 @@ export class DbRecorder implements Recorder {
     const evtType =
       state === "DONE"
         ? "job:done"
-        : state === "ERROR" || state === "REJECTED"
+        : state === "ERROR" || state === "REJECTED" || state === "PAUSED_BUDGET"
           ? "job:error"
           : "job:state";
     emitStudioEvent({
@@ -45,7 +54,7 @@ export class DbRecorder implements Recorder {
       jobId: this.jobId,
       jobTitle: this.jobTitle,
       stage: state,
-      level: state === "ERROR" || state === "REJECTED" ? "error" : "info",
+      level: state === "ERROR" || state === "REJECTED" || state === "PAUSED_BUDGET" ? "error" : "info",
       message: error ? `${state}: ${error}` : `Job moved to ${state}`,
     });
     if (this.echo) console.log(`  [state] ${state}${error ? ` - ${error}` : ""}`);
@@ -99,7 +108,7 @@ export class DbRecorder implements Recorder {
     const stage = meta?.stage ?? "STAGE";
     const employee = meta?.employee ?? null;
 
-    if (status === "done" && employee) {
+    if (status === "done" && employee && !this.runsWithRecordedCost.has(runId)) {
       const est = STAGE_ESTIMATES[employee];
       try {
         await this.db.ledgerEntry.create({
@@ -156,7 +165,7 @@ export class DbRecorder implements Recorder {
     });
   }
 
-  async gateWaiting(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW", message?: string) {
+  async gateWaiting(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW", message?: string) {
     emitStudioEvent({
       type: "gate:waiting",
       jobId: this.jobId,
@@ -201,7 +210,7 @@ export class DbRecorder implements Recorder {
     return { status: run.status, outputJson: run.outputJson };
   }
 
-  async getGateDecision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW"): Promise<GateDecisionRecord> {
+  async getGateDecision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<GateDecisionRecord> {
     const dec = await this.db.gateDecision.findFirst({
       where: { jobId: this.jobId, gate },
       orderBy: { createdAt: "desc" },
@@ -229,17 +238,60 @@ export class DbRecorder implements Recorder {
     return { decision: "waiting" };
   }
 
-  async getLatestRevision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW"): Promise<RevisionRequest | null> {
+  async getLatestRevision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<RevisionRequest | null> {
     const rev = await this.db.gateDecision.findFirst({
       where: { jobId: this.jobId, gate, decision: "request_changes" },
       orderBy: { createdAt: "desc" },
     });
     if (!rev) return null;
-    const { frameIndex, cleanComment } = parseFramePrefix(rev.comment);
+    const { frameIndex, targetStage, cleanComment } = parseFramePrefix(rev.comment);
     return {
       id: rev.id,
       comment: cleanComment,
       frameIndex,
+      targetStage,
     };
   }
+
+  checkBudget = async (estUsd: number): Promise<void> => {
+    const settings = await getBudgetSettings(this.db);
+    const mtdUsd = await getDbMonthSpendUsd(this.db);
+    assertWithinBudget({
+      mtdUsd,
+      nextEstUsd: estUsd,
+      fxUsdPhp: settings.fxUsdPhp,
+      budgetCapPhp: settings.budgetCapPhp,
+    });
+  };
+
+  shouldUseDraftTier = async (): Promise<boolean> => {
+    if (this.forceDraftTier) return true;
+    const settings = await getBudgetSettings(this.db);
+    if (!settings.enforceDraftAt80) return false;
+    const mtdUsd = await getDbMonthSpendUsd(this.db);
+    const mtdPhp = mtdUsd * settings.fxUsdPhp;
+    const ratio = settings.budgetCapPhp > 0 ? mtdPhp / settings.budgetCapPhp : 0;
+    return ratio >= 0.8;
+  };
+
+  recordCost = async (entry: RecordedCostEntry): Promise<void> => {
+    if (entry.stageRunId) {
+      this.runsWithRecordedCost.add(entry.stageRunId);
+    }
+    const modelToRecord = entry.voiceId
+      ? `${entry.model} (${entry.voiceId})`
+      : entry.model;
+    await this.db.ledgerEntry.create({
+      data: {
+        jobId: this.jobId,
+        stageRunId: entry.stageRunId ?? null,
+        provider: entry.provider,
+        model: modelToRecord,
+        units: entry.units,
+        estUsd: entry.estUsd,
+        actualUsd: entry.actualUsd,
+        status: "committed",
+      },
+    });
+  };
 }

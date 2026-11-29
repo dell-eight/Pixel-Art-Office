@@ -3,7 +3,7 @@
 import React from "react";
 import { SegmentedBar } from "@/components/ui/SegmentedBar";
 
-export type TabId = "office-floor" | "pipeline-kanban" | "staff-roster" | "budget-costs" | "settings";
+export type TabId = "office-floor" | "pipeline-kanban" | "content-calendar" | "staff-roster" | "budget-costs" | "settings";
 
 export interface SidebarProps {
   activeTab: TabId;
@@ -23,6 +23,7 @@ export function Sidebar({
   const tabs: { id: TabId; label: string; icon: string }[] = [
     { id: "office-floor", label: "Office Floor", icon: "apartment" },
     { id: "pipeline-kanban", label: "Pipeline Kanban", icon: "view_kanban" },
+    { id: "content-calendar", label: "Content Calendar", icon: "calendar_month" },
     { id: "staff-roster", label: "Staff Roster", icon: "groups" },
     { id: "budget-costs", label: "Budget & Costs", icon: "payments" },
     { id: "settings", label: "Settings", icon: "settings" },
@@ -38,7 +39,7 @@ export function Sidebar({
       </div>
 
       {/* Nav Items */}
-      <nav className="flex-1 px-2 space-y-1">
+      <nav className="flex-1 px-2 space-y-1 overflow-y-auto min-h-0">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (

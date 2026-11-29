@@ -24,7 +24,7 @@ export interface StudioEvent {
   progress?: number;
   fromDesk?: string;
   toDesk?: string;
-  gate?: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW";
+  gate?: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW";
   message: string;
   level: "info" | "warn" | "error";
   timestamp: string;

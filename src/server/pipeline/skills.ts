@@ -48,7 +48,7 @@ export async function getEmployeeSkill(role: Role): Promise<LoadedSkill> {
   }
 
   return {
-    prompt: `You are the ${role} of a faceless 3D cutaway explainer reel studio. Follow your role rules and reply with strictly valid JSON matching the requested schema.`,
+    prompt: `You are the ${role} for **Pocket Engineer** ("Everyday machines, sliced open in 30 seconds" — 9:16 3D cutaway explainer reels). Follow your role rules, enforce clean port-to-port mechanical accuracy, and reply with strictly valid JSON matching the requested schema.`,
     provider: "gemini",
     model: "gemini-flash",
     params: { temperature: 0.7 },

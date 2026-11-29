@@ -6,7 +6,7 @@
  * Phase 1 replaces this with the full state machine (gates, parallel
  * branches, idempotent stage cache, retries, reroll caps).
  */
-import { mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ffPath, runFfmpeg } from "@/server/ffmpeg";
 import { providers } from "@/server/providers/registry";
@@ -14,6 +14,7 @@ import { waitForVideo, type WordTimestamp } from "@/server/providers/types";
 import type { Role } from "@/shared/roster";
 import {
   ArtPlanSchema,
+  buildDefaultShotPlan,
   ProducerPlanSchema,
   REEL,
   ScriptSchema,
@@ -21,7 +22,12 @@ import {
   type Brief,
 } from "@/shared/schemas";
 import { generateValidated, sha256 } from "./llm";
+import { assembleVoiceAndCaptions, type VoiceTakeInput } from "./audioAssembly";
+import { assembleVideoReel } from "./videoAssembly";
+import { runAutomatedQcCheck } from "./qcEngine";
+import { buildExportBundle } from "./exportBundle";
 import type { Recorder } from "./recorder";
+import { logStyleReferenceStatus } from "./styleRef";
 
 export interface MockRunResult {
   reelPath: string;
@@ -40,6 +46,8 @@ export async function runMockPipeline(brief: Brief, jobDir: string, rec: Recorde
     kf: path.join(jobDir, "keyframes"),
     clips: path.join(jobDir, "clips"),
     voice: path.join(jobDir, "voice"),
+    audio: path.join(jobDir, "audio"),
+    video: path.join(jobDir, "video"),
     out: path.join(jobDir, "out"),
   };
   await Promise.all(Object.values(dirs).map((d) => mkdir(d, { recursive: true })));
@@ -75,6 +83,7 @@ export async function runMockPipeline(brief: Brief, jobDir: string, rec: Recorde
   await rec.log("info", null, "SCRIPT_REVIEW gate auto-approved (phase 0 has no human gates yet)");
 
   // 3. Art director -> keyframe plan (N beats -> N edits -> N+1 keyframes)
+  await logStyleReferenceStatus(rec);
   await rec.setState("ART_PLANNING");
   const art = await stage("ART_PLANNING", "artDirector", script, async () => {
     const v = (await generateValidated(text, { role: "artDirector", system: SYSTEM("artDirector"), user: JSON.stringify(script) }, ArtPlanSchema)).value;
@@ -90,12 +99,24 @@ export async function runMockPipeline(brief: Brief, jobDir: string, rec: Recorde
   const keyframes = await stage("ILLUSTRATING", "illustrator", art, async () => {
     const size = { width: REEL.width, height: REEL.height };
     const k0 = path.join(dirs.kf, "k00.png");
-    const first = await image.textToImage({ prompt: `${art.style}. ${art.k0Prompt}`, size, outPath: k0 });
+    const first = await image.textToImage({
+      prompt: `${art.style}. ${art.k0Prompt}`,
+      size,
+      outPath: k0,
+      styleReferencePath: "assets/style/flat-cutaway-ref.png",
+      negativePrompt: art.styleBible.negativePrompt,
+    });
     await rec.artifact("keyframe", k0, "image/png", { index: 0 });
     const out = [first.path];
     for (const [i, edit] of art.edits.entries()) {
       const kp = path.join(dirs.kf, `k${String(i + 1).padStart(2, "0")}.png`);
-      const r = await image.editImage({ inputPath: out[i], instruction: edit.instruction, outPath: kp });
+      const r = await image.editImage({
+        inputPath: out[i],
+        instruction: edit.instruction,
+        outPath: kp,
+        styleReferencePath: "assets/style/flat-cutaway-ref.png",
+        negativePrompt: art.styleBible.negativePrompt,
+      });
       if (r.size.width !== size.width || r.size.height !== size.height) {
         throw new Error(`keyframe ${i + 1} is ${r.size.width}x${r.size.height}, expected ${size.width}x${size.height}`);
       }
@@ -110,7 +131,7 @@ export async function runMockPipeline(brief: Brief, jobDir: string, rec: Recorde
   await rec.setState("VOICING");
   const tts = providers.tts();
   const voice = await stage("VOICING", "voiceActor", script.beats.map((b) => b.narration), async () => {
-    const takes: { path: string; durationSec: number; words: WordTimestamp[] }[] = [];
+    const takes: VoiceTakeInput[] = [];
     for (const b of script.beats) {
       const p = path.join(dirs.voice, `beat${b.index}.wav`);
       const r = await tts.synthesize({ text: b.narration, outPath: p });
@@ -118,60 +139,123 @@ export async function runMockPipeline(brief: Brief, jobDir: string, rec: Recorde
         await rec.log("warn", "voiceActor", `beat ${b.index} voice ${r.durationSec}s exceeds beat ${b.seconds}s; will be trimmed`);
       }
       await rec.artifact("voice", p, "audio/wav", { beat: b.index, durationSec: r.durationSec, words: r.words });
-      takes.push({ path: r.path, durationSec: r.durationSec, words: r.words });
+      takes.push({ beat: b.index, path: r.path, durationSec: r.durationSec, words: r.words });
     }
+    const assembly = await assembleVoiceAndCaptions({
+      jobAudioDir: dirs.audio,
+      takes,
+    });
+    await rec.artifact("voiceover", assembly.voiceoverMp3Path, "audio/mp3", {
+      durationSec: assembly.totalDurationSec,
+    });
+    await rec.artifact("captions_srt", assembly.srtPath, "text/plain", {
+      chunks: assembly.chunks.length,
+    });
+    await rec.artifact("captions_ass", assembly.assPath, "text/plain", {
+      chunks: assembly.chunks.length,
+    });
     return takes;
   });
 
-  // 6. Animator: clip n uses first = kf[n], last = kf[n+1]
+  // 6. Animator: ShotPlan built from voice durations, clip n uses first = kf[n], last = kf[n+1]
   await rec.setState("ANIMATING");
+  const shotPlan = buildDefaultShotPlan({
+    script,
+    voiceManifestTakes: voice.map((v, i) => ({ beat: v.beat ?? i, durationSec: v.durationSec })),
+    artPlan: art,
+  });
+  await writeFile(path.join(jobDir, "shotPlan.json"), JSON.stringify(shotPlan, null, 2));
+  await rec.artifact("shot_plan", path.join(jobDir, "shotPlan.json"), "application/json", {
+    shots: shotPlan.shots.length,
+    totalDurationSec: shotPlan.totalDurationSec,
+  });
+
   const video = providers.video();
   const clips = await stage("ANIMATING", "animator", keyframes, async () => {
     const out: string[] = [];
-    for (const b of script.beats) {
-      const cp = path.join(dirs.clips, `beat${b.index}.mp4`);
+    for (const shot of shotPlan.shots) {
+      const cp = path.join(dirs.clips, `shot${shot.index}.mp4`);
       const id = await video.submit({
-        prompt: `${art.style}. ${b.so_you_add} appears.`,
-        firstFramePath: keyframes[b.index],
-        lastFramePath: keyframes[b.index + 1],
-        seconds: b.seconds,
+        prompt: shot.motionPrompt,
+        firstFramePath: keyframes[shot.firstKeyframeIndex],
+        lastFramePath: keyframes[shot.lastKeyframeIndex],
+        seconds: shot.durationSec,
+        cameraMove: shot.cameraMove,
         outPath: cp,
       });
       const done = await waitForVideo(video, id, { intervalMs: 50 });
-      await rec.artifact("clip", done.path, "video/mp4", { beat: b.index, seconds: b.seconds });
+      await rec.artifact("clip", done.path, "video/mp4", {
+        beat: shot.beatIndex,
+        index: shot.index,
+        seconds: shot.durationSec,
+      });
       out.push(done.path);
     }
     return out;
   });
 
-  // 7. Editor: concat clips, lay each voice take on its beat, loudnorm -16 LUFS
+  // 7. Editor: assemble clips, mix in voiceover, burn captions.ass & AI disclosure badge
   await rec.setState("EDITING");
-  const durationSec = script.beats.reduce((a, b) => a + b.seconds, 0);
-  const reelPath = path.join(dirs.out, "reel.mp4");
-  const thumbnailPath = path.join(dirs.out, "thumbnail.png");
-  await stage("EDITING", "editor", { clips, voice: voice.map((v) => v.path) }, async () => {
-    const listFile = path.join(dirs.clips, "concat.txt");
-    await writeFile(listFile, clips.map((c) => `file '${ffPath(c)}'`).join("\n"));
-    const audioIn = voice.flatMap((v) => ["-i", v.path]);
-    const pads = script.beats
-      .map((b, i) => `[${i + 1}:a]aresample=48000,apad=whole_dur=${b.seconds},atrim=0:${b.seconds}[a${i}]`)
-      .join(";");
-    const concatA = script.beats.map((_, i) => `[a${i}]`).join("") + `concat=n=${script.beats.length}:v=0:a=1[voice]`;
-    await runFfmpeg([
-      "-f", "concat", "-safe", "0", "-i", listFile,
-      ...audioIn,
-      "-filter_complex",
-      `[0:v]scale=${REEL.width}:${REEL.height}:flags=neighbor,fps=${REEL.fps},format=yuv420p[v];${pads};${concatA};[voice]loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[a]`,
-      "-map", "[v]", "-map", "[a]",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "160k",
-      "-movflags", "+faststart", "-t", String(durationSec),
-      reelPath,
-    ]);
-    await runFfmpeg(["-i", keyframes.at(-1)!, "-vf", "scale=540:960", "-frames:v", "1", thumbnailPath]);
-    await rec.artifact("reel", reelPath, "video/mp4", { durationSec, width: REEL.width, height: REEL.height, fps: REEL.fps });
-    await rec.artifact("thumbnail", thumbnailPath, "image/png");
-    return { reelPath, thumbnailPath, durationSec };
+  const editResult = await stage("EDITING", "editor", { clips, voice: voice.map((v) => v.path) }, async () => {
+    const assembly = await assembleVideoReel({
+      jobVideoDir: dirs.video,
+      shots: shotPlan.shots,
+      clipPaths: clips,
+      voiceoverPath: path.join(dirs.audio, "voiceover.mp3"),
+      captionsAssPath: path.join(dirs.audio, "captions.ass"),
+      totalDurationSec: shotPlan.totalDurationSec,
+      aiDisclosure: options?.burnAiBadge ?? false,
+    });
+
+    const draftOut = path.join(dirs.out, "draft.mp4");
+    const finalOut = path.join(dirs.out, "final.mp4");
+    const posterOut = path.join(dirs.out, "poster.jpg");
+    await copyFile(assembly.draftMp4Path, draftOut);
+    await copyFile(assembly.finalMp4Path, finalOut);
+    await copyFile(assembly.posterJpgPath, posterOut);
+
+    await rec.artifact("draft_video", assembly.draftMp4Path, "video/mp4", {
+      durationSec: assembly.totalDurationSec,
+    });
+    await rec.artifact("final_video", assembly.finalMp4Path, "video/mp4", {
+      durationSec: assembly.totalDurationSec,
+    });
+    await rec.artifact("poster", assembly.posterJpgPath, "image/jpeg");
+
+    // Legacy artifacts
+    await rec.artifact("reel", assembly.finalMp4Path, "video/mp4", {
+      durationSec: assembly.totalDurationSec,
+      width: REEL.width,
+      height: REEL.height,
+      fps: REEL.fps,
+    });
+    await rec.artifact("thumbnail", assembly.posterJpgPath, "image/jpeg");
+
+    return {
+      reelPath: assembly.finalMp4Path,
+      thumbnailPath: assembly.posterJpgPath,
+      durationSec: assembly.totalDurationSec,
+    };
   });
+  const { reelPath, thumbnailPath, durationSec } = editResult;
+
+  // Run automated QC checklist
+  const qcReportPath = path.join(dirs.out, "qc-report.json");
+  const qc = await runAutomatedQcCheck({
+    jobId: path.basename(jobDir),
+    filePath: reelPath,
+    captionsAssPath: path.join(dirs.audio, "captions.ass"),
+    aiDisclosureExpected: options?.burnAiBadge ?? false,
+  });
+  await writeFile(qcReportPath, JSON.stringify(qc, null, 2), "utf-8");
+  await copyFile(qcReportPath, path.join(jobDir, "qc-report.json")).catch(() => {});
+  const failedQc = qc.checks.filter((c) => !c.passed);
+  await rec.artifact("qc_report", qcReportPath, "application/json", {
+    passed: qc.passed,
+    issues: failedQc.length,
+    score: `${qc.checks.length - failedQc.length}/${qc.checks.length}`,
+  });
+  await rec.log("info", null, "FINAL_REVIEW gate auto-approved (phase 0/mock mode)");
 
   // 8. Social manager (disclosure is mandatory; never auto-posts)
   await rec.setState("SOCIAL");
@@ -179,7 +263,19 @@ export async function runMockPipeline(brief: Brief, jobDir: string, rec: Recorde
     (await generateValidated(text, { role: "socialManager", system: SYSTEM("socialManager"), user: JSON.stringify({ title: script.title, platforms: brief.platforms }) }, SocialSchema)).value,
   );
   await writeFile(path.join(dirs.out, "social.json"), JSON.stringify(social, null, 2));
+  await writeFile(path.join(jobDir, "social.json"), JSON.stringify(social, null, 2));
   await rec.artifact("social", path.join(dirs.out, "social.json"), "application/json");
+
+  // Build export bundle under <DATA_DIR>/jobs/<jobId>/export/
+  const exportBundle = await buildExportBundle({
+    jobId: path.basename(jobDir),
+    jobDir,
+    social,
+  });
+  await rec.artifact("export_zip", exportBundle.exportZipPath, "application/zip", {
+    fileCount: exportBundle.fileCount,
+  });
+  await rec.artifact("cover", exportBundle.coverJpgPath, "image/jpeg");
 
   await rec.setState("READY_TO_POST");
   return { reelPath, thumbnailPath, durationSec, keyframes, clips };

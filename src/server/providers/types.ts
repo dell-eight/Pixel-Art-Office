@@ -10,6 +10,10 @@ export interface CallMeta {
   units: number;
   unit: string;
   latencyMs: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  estUsd?: number;
+  voiceId?: string;
 }
 
 export interface TextRequest {
@@ -19,6 +23,7 @@ export interface TextRequest {
   /** JSON output expected; caller validates with zod and may re-ask with the error */
   json?: boolean;
   params?: Record<string, unknown>;
+  inlineImages?: { mimeType: string; data: string }[];
 }
 export interface TextResult {
   text: string;
@@ -27,6 +32,7 @@ export interface TextResult {
 export interface TextProvider {
   readonly name: string;
   generate(req: TextRequest): Promise<TextResult>;
+  generateText?(req: { prompt: string; inlineImages?: { mimeType: string; data: string }[]; model?: string; temperature?: number }): Promise<{ text: string }>;
 }
 
 export interface ImageSize {
@@ -41,9 +47,29 @@ export interface ImageResult {
 }
 export interface ImageProvider {
   readonly name: string;
-  textToImage(req: { prompt: string; size: ImageSize; outPath: string }): Promise<ImageResult>;
+  textToImage(req: {
+    prompt: string;
+    size: ImageSize;
+    outPath: string;
+    seed?: number;
+    negativePrompt?: string;
+    styleBibleSummary?: string;
+    styleReferencePath?: string;
+    signal?: AbortSignal;
+  }): Promise<ImageResult>;
   /** Edit an existing image (keyframe chain: add exactly one object). Must keep dimensions. */
-  editImage(req: { inputPath: string; instruction: string; outPath: string }): Promise<ImageResult>;
+  editImage(req: {
+    inputPath: string;
+    instruction: string;
+    outPath: string;
+    neighborAfterPath?: string;
+    size?: ImageSize;
+    seed?: number;
+    negativePrompt?: string;
+    styleBibleSummary?: string;
+    styleReferencePath?: string;
+    signal?: AbortSignal;
+  }): Promise<ImageResult>;
 }
 
 export interface VideoCapabilities {
@@ -59,6 +85,8 @@ export interface VideoRequest {
   lastFramePath: string;
   seconds: number;
   outPath: string;
+  cameraMove?: string;
+  signal?: AbortSignal;
 }
 export type VideoJobStatus =
   | { state: "queued" | "running"; progress?: number }
@@ -72,6 +100,8 @@ export interface VideoProvider {
   poll(jobId: string): Promise<VideoJobStatus>;
 }
 
+import type { VoiceSpec } from "@/shared/schemas";
+
 export interface WordTimestamp {
   word: string;
   start: number;
@@ -83,9 +113,18 @@ export interface TtsResult {
   words: WordTimestamp[];
   meta: CallMeta;
 }
+export interface TtsSynthesizeRequest {
+  text: string;
+  voiceSpec?: VoiceSpec;
+  voiceId?: string;
+  previousText?: string;
+  nextText?: string;
+  outPath: string;
+  signal?: AbortSignal;
+}
 export interface TtsProvider {
   readonly name: string;
-  synthesize(req: { text: string; voiceId?: string; outPath: string }): Promise<TtsResult>;
+  synthesize(req: TtsSynthesizeRequest): Promise<TtsResult>;
 }
 
 export class NotImplementedProviderError extends Error {

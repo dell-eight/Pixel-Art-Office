@@ -42,6 +42,7 @@ model Job {
   id        String         @id @default(uuid()) @db.UniqueIdentifier
   title     String         @db.NVarChar(200)
   briefJson String         @db.NVarChar(Max)
+  mode      String         @default("standard") @db.NVarChar(32)
   state     String         @default("BRIEFED") @db.NVarChar(32)
   mock      Boolean        @default(true)
   error     String?        @db.NVarChar(Max)
@@ -54,6 +55,7 @@ model Job {
   ledger    LedgerEntry[]
 
   @@index([state])
+  @@index([mode])
 }
 
 /// One execution of a pipeline stage. inputHash enables idempotent re-runs.

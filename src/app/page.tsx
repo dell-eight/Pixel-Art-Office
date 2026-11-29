@@ -12,6 +12,9 @@ import { Header } from "@/components/layout/Header";
 import { NewReelModal } from "@/components/layout/NewReelModal";
 import { Sidebar, type TabId } from "@/components/layout/Sidebar";
 import { CrtOverlay } from "@/components/ui/CrtOverlay";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { KeyboardShortcutsModal } from "@/components/ui/KeyboardShortcutsModal";
+import { ToastContainer, type ToastItem } from "@/components/ui/ToastContainer";
 import { BudgetCostsView } from "@/components/views/BudgetCostsView";
 import {
   OfficeFloorView,
@@ -23,17 +26,21 @@ import {
   type SkillHistoryItem,
 } from "@/components/views/OfficeFloorView";
 import { PipelineKanbanView, type KanbanJob } from "@/components/views/PipelineKanbanView";
+import { ContentCalendarView } from "@/components/views/ContentCalendarView";
 import { SettingsView } from "@/components/views/SettingsView";
 import { StaffRosterView, type StaffMember } from "@/components/views/StaffRosterView";
 import { REROLL_CAPS } from "@/server/pipeline/types";
+import type { StudioEvent } from "@/server/pipeline/events";
 import { EMPLOYEE_CHECKLISTS } from "@/shared/checklists";
-import { ROSTER, type EmployeeStatus, type Role } from "@/shared/roster";
-import type { Script, Social } from "@/shared/schemas";
+import { ROLE_DESK_CODE, ROSTER, type EmployeeStatus, type Role } from "@/shared/roster";
+import { reconcileJobActivity } from "@/shared/jobResync";
+import type { ArtPlan, Script, Social } from "@/shared/schemas";
 
 interface RawJobRecord {
   id: string;
   title: string;
   state: string;
+  mode?: string;
   error?: string | null;
   createdAt: string;
   stageRuns?: {
@@ -81,10 +88,25 @@ function parseMeta(metaJson?: string | null): Record<string, any> {
 
 function buildJobArtifacts(job?: RawJobRecord | null): JobArtifactsBundle {
   const kfByIndex = new Map<number, KeyframeItem>();
-  const voice: { id: string; beat?: number; durationSec?: number }[] = [];
-  const clips: { id: string; beat?: number; seconds?: number }[] = [];
+  const voice: { id: string; beat?: number; durationSec?: number; costUsd?: number; cached?: boolean }[] = [];
+  const clips: {
+    id: string;
+    beat?: number;
+    index?: number;
+    seconds?: number;
+    durationSec?: number;
+    costUsd?: number;
+    cached?: boolean;
+  }[] = [];
   let reelId: string | undefined;
   let thumbnailId: string | undefined;
+  let voiceoverId: string | undefined;
+  let captionsSrtId: string | undefined;
+  let captionsAssId: string | undefined;
+  let draftVideoId: string | undefined;
+  let finalVideoId: string | undefined;
+  let posterId: string | undefined;
+  let shotPlanId: string | undefined;
 
   for (const a of job?.artifacts ?? []) {
     const meta = parseMeta(a.metaJson);
@@ -95,11 +117,45 @@ function buildJobArtifacts(job?: RawJobRecord | null): JobArtifactsBundle {
         index: idx,
         addObject: meta.addObject,
         revised: Boolean(meta.revised),
+        provider: typeof meta.provider === "string" ? meta.provider : undefined,
+        model: typeof meta.model === "string" ? meta.model : undefined,
+        cached: Boolean(meta.cached),
+        costEstUsd: typeof meta.costEstUsd === "number" ? meta.costEstUsd : undefined,
+        costActualUsd: typeof meta.costActualUsd === "number" ? meta.costActualUsd : undefined,
+        seed: typeof meta.seed === "number" ? meta.seed : undefined,
       });
     } else if (a.kind === "voice") {
-      voice.push({ id: a.id, beat: meta.beat, durationSec: meta.durationSec });
+      voice.push({
+        id: a.id,
+        beat: meta.beat,
+        durationSec: meta.durationSec,
+        costUsd: typeof meta.costUsd === "number" ? meta.costUsd : undefined,
+        cached: Boolean(meta.cached),
+      });
+    } else if (a.kind === "voiceover") {
+      voiceoverId = a.id;
+    } else if (a.kind === "captions_srt") {
+      captionsSrtId = a.id;
+    } else if (a.kind === "captions_ass") {
+      captionsAssId = a.id;
     } else if (a.kind === "clip") {
-      clips.push({ id: a.id, beat: meta.beat, seconds: meta.seconds });
+      clips.push({
+        id: a.id,
+        beat: meta.beat,
+        index: typeof meta.index === "number" ? meta.index : meta.beat,
+        seconds: typeof meta.seconds === "number" ? meta.seconds : undefined,
+        durationSec: typeof meta.seconds === "number" ? meta.seconds : undefined,
+        costUsd: typeof meta.costUsd === "number" ? meta.costUsd : undefined,
+        cached: Boolean(meta.cached),
+      });
+    } else if (a.kind === "draft_video") {
+      draftVideoId = a.id;
+    } else if (a.kind === "final_video") {
+      finalVideoId = a.id;
+    } else if (a.kind === "poster") {
+      posterId = a.id;
+    } else if (a.kind === "shot_plan") {
+      shotPlanId = a.id;
     } else if (a.kind === "reel") {
       reelId = a.id;
     } else if (a.kind === "thumbnail") {
@@ -108,7 +164,20 @@ function buildJobArtifacts(job?: RawJobRecord | null): JobArtifactsBundle {
   }
 
   const keyframes = Array.from(kfByIndex.values()).sort((a, b) => a.index - b.index);
-  return { keyframes, voice, clips, reelId, thumbnailId };
+  return {
+    keyframes,
+    voice,
+    clips,
+    reelId,
+    thumbnailId,
+    voiceoverId,
+    captionsSrtId,
+    captionsAssId,
+    draftVideoId,
+    finalVideoId,
+    posterId,
+    shotPlanId,
+  };
 }
 
 function parseStageJson<T>(job: RawJobRecord | null | undefined, stage: string): T | null {
@@ -128,14 +197,50 @@ export default function AppStudio() {
   const [isNewReelOpen, setIsNewReelOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<Role>("producer");
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const urlJobId = params.get("jobId");
+      if (urlJobId) setSelectedJobId(urlJobId);
+      const urlTab = params.get("tab") as TabId | null;
+      if (urlTab) setActiveTab(urlTab);
+      const urlRole = params.get("role") as Role | null;
+      if (urlRole) setSelectedEmployee(urlRole);
+    }
+  }, []);
   const [gateModal, setGateModal] = useState<{
     jobId: string;
-    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW";
+    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW";
   } | null>(null);
+
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    cancelLabel?: string;
+    danger?: boolean;
+    onConfirm: () => void;
+  } | null>(null);
+  const [queueStats, setQueueStats] = useState({ inFlight: 0, queued: 0, maxInFlight: 1 });
+
+  const addToast = useCallback((type: ToastItem["type"], title: string, message: string) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-4), { id, type, title, message, timestamp: Date.now() }]);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
 
   const [rawJobs, setRawJobs] = useState<RawJobRecord[]>([]);
   const [jobs, setJobs] = useState<KanbanJob[]>([]);
   const [events, setEvents] = useState<PipelineEvent[]>([]);
+  const [studioQueue, setStudioQueue] = useState<{ seq: number; event: StudioEvent }[]>([]);
+  const studioSeqRef = useRef(0);
   const [employeeActivity, setEmployeeActivity] = useState<Partial<Record<Role, EmployeeActivity>>>({});
   const [courier, setCourier] = useState<CourierState | null>(null);
   const courierTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -146,12 +251,36 @@ export default function AppStudio() {
     fxUsdPhp: 58,
     mtdPhp: 0,
     mtdUsd: 0,
+    todaySpendPhp: 0,
+    forecast: {
+      daysInMonth: 30,
+      currentDay: 25,
+      daysPassed: 25,
+      daysRemaining: 5,
+      remainingDays: 5,
+      dailyAvgPhp: 0,
+      dailyAveragePhp: 0,
+      forecastMonthEndPhp: 0,
+      projectedRatio: 0,
+      willExceedCap: false,
+      burnRateStatus: "normal" as "normal" | "amber_warning" | "red_critical",
+      burnRateRecommendation: "On track with budget",
+    },
+    spendByStage: {} as Record<string, any>,
+    spendByProvider: [] as any[],
+    dailySpend: [] as any[],
+    reels: [] as any[],
     costEvents: [] as any[],
   });
   const [settingsData, setSettingsData] = useState({
     mockMode: true,
     budgetCapPhp: 6000,
     fxUsdPhp: 58,
+    fxLastUpdated: null as string | null,
+    enforceDraftAt80: true,
+    perReelSoftCapPhp: 200,
+    maxReelsInFlight: 1,
+    auditLog: [] as any[],
     keys: {
       gemini: false,
       elevenlabs: false,
@@ -159,6 +288,8 @@ export default function AppStudio() {
       openai: false,
       kling: false,
     },
+    activeVoiceId: "21m00Tcm4TlvDq8ikWAM",
+    burnAiBadge: false,
   });
   const [staffData, setStaffData] = useState<StaffMember[]>([]);
 
@@ -187,7 +318,7 @@ export default function AppStudio() {
         const mapped: KanbanJob[] = list.map((j) => {
           const arts = buildJobArtifacts(j);
           const usd = (j.ledger ?? []).reduce(
-            (s, l) => s + Number(l.actualUsd ?? l.estUsd ?? 0),
+            (s, l) => s + Math.max(Number(l.estUsd ?? 0), Number(l.actualUsd ?? 0)),
             0,
           );
           const php = Math.round(usd * (budgetData.fxUsdPhp || 58) * 100) / 100;
@@ -201,10 +332,29 @@ export default function AppStudio() {
             thumbnailUrl: thumbId ? `/api/artifacts/${thumbId}` : undefined,
             error: j.error ?? undefined,
             createdAt: j.createdAt,
+            mode: j.mode ?? "standard",
             gates: j.gates,
           };
         });
         setJobs(mapped);
+        if (data.queue) {
+          setQueueStats(data.queue);
+        }
+
+        // Resync and replace local stage state from authoritative API record
+        const activeOrFirst =
+          list.find((j) => !["DONE", "ERROR", "REJECTED"].includes(j.state)) ||
+          list.find((j) => j.state === "DONE") ||
+          list[0];
+        if (activeOrFirst) {
+          const rec = reconcileJobActivity(activeOrFirst);
+          setEmployeeActivity((prev) => {
+            if (rec.isDone || !activeOrFirst.error) {
+              return rec.activity;
+            }
+            return { ...prev, ...rec.activity };
+          });
+        }
       }
     } catch {
       // ignore
@@ -221,6 +371,21 @@ export default function AppStudio() {
           fxUsdPhp: b.fxUsdPhp || 58,
           mtdPhp: b.mtdPhp || 0,
           mtdUsd: b.mtdUsd || 0,
+          todaySpendPhp: b.todaySpendPhp || 0,
+          forecast: b.forecast || {
+            daysInMonth: 30,
+            currentDay: 25,
+            remainingDays: 5,
+            dailyAveragePhp: 0,
+            forecastMonthEndPhp: 0,
+            projectedRatio: 0,
+            burnRateStatus: "normal",
+            burnRateRecommendation: "On track with budget",
+          },
+          spendByStage: b.spendByStage || { text: 0, images: 0, voice: 0, video: 0, social: 0 },
+          spendByProvider: b.spendByProvider || [],
+          dailySpend: b.dailySpend || [],
+          reels: b.reels || [],
           costEvents: (b.recentLedger || []).map((l: any) => ({
             id: l.id,
             jobId: l.jobId,
@@ -280,7 +445,7 @@ export default function AppStudio() {
           id: r.id,
           name: r.name,
           title: r.title,
-          desk: `Desk ${r.id.slice(0, 3).toUpperCase()}`,
+          desk: `Desk ${ROLE_DESK_CODE[r.id] ?? r.id.slice(0, 3).toUpperCase()}`,
           status: "idle",
           activeVersion: emp?.activeVersion || 1,
           provider: parsedSkill?.provider || "gemini",
@@ -300,7 +465,7 @@ export default function AppStudio() {
           id: r.id,
           name: r.name,
           title: r.title,
-          desk: `Desk ${r.id.slice(0, 3).toUpperCase()}`,
+          desk: `Desk ${ROLE_DESK_CODE[r.id] ?? r.id.slice(0, 3).toUpperCase()}`,
           status: "idle",
           activeVersion: 1,
           provider: "gemini",
@@ -320,9 +485,16 @@ export default function AppStudio() {
     setStaffData(list);
   }, []);
 
-  const activeJob = jobs.find((j) => !["DONE", "ERROR", "REJECTED"].includes(j.state)) || null;
-  const displayJob = activeJob ?? jobs[0] ?? null;
-  const activeRawJob = rawJobs.find((j) => j.id === (activeJob?.id ?? rawJobs[0]?.id)) || null;
+  const selectedJob = jobs.find((j) => j.id === selectedJobId) || null;
+  const activeJob =
+    jobs.find((j) => !["DONE", "ERROR", "REJECTED", "PAUSED_BUDGET"].includes(j.state)) ||
+    jobs.find((j) => j.state === "PAUSED_BUDGET") ||
+    null;
+  const displayJob = selectedJob ?? activeJob ?? jobs[0] ?? null;
+  const activeRawJob = rawJobs.find((j) => j.id === (displayJob?.id ?? rawJobs[0]?.id)) || null;
+  const latestErroredRun = activeRawJob?.stageRuns
+    ? [...activeRawJob.stageRuns].reverse().find((sr) => sr.status === "error")
+    : undefined;
 
   // Fetch per-employee stats scoped to the current/selected job whenever selection or job changes
   const refreshSelectedStats = useCallback(async () => {
@@ -355,151 +527,221 @@ export default function AppStudio() {
     [],
   );
 
+  const resyncJobState = useCallback(async () => {
+    await refreshJobs();
+    await refreshBudget();
+    await refreshSettings();
+    await refreshStaff();
+  }, [refreshBudget, refreshJobs, refreshSettings, refreshStaff]);
+
+  // Window focus listener: refetch job from API and replace local stage state on tab focus
   useEffect(() => {
-    refreshJobs();
-    refreshBudget();
-    refreshSettings();
-    refreshStaff();
+    const handleFocus = () => {
+      resyncJobState();
+    };
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, [resyncJobState]);
 
-    const evtSource = new EventSource("/api/events");
-    evtSource.onmessage = (msg) => {
-      try {
-        const data = JSON.parse(msg.data);
+  useEffect(() => {
+    let retryDelay = 1000;
+    let sseTimeout: NodeJS.Timeout | null = null;
+    let evtSource: EventSource | null = null;
+    let isMounted = true;
 
-        if (data.kind === "snapshot") {
-          const snapLogs: PipelineEvent[] = (data.logs || []).map((l: any) => ({
-            id: `db-${l.id}`,
-            timestamp: l.createdAt,
-            employee: l.employeeId ?? undefined,
-            level: l.level || "info",
-            message: l.message,
-          }));
-          const recentStudio: PipelineEvent[] = (data.recentEvents || []).map((e: any) => ({
-            id: e.id,
-            timestamp: e.timestamp,
-            employee: e.employee ?? undefined,
-            level: e.level || "info",
-            message: e.message,
-          }));
-          appendEvents([...snapLogs, ...recentStudio]);
-          refreshJobs();
-          return;
-        }
+    function connectSSE() {
+      if (!isMounted) return;
+      evtSource = new EventSource("/api/events");
 
-        if (data.kind === "studio" && data.event) {
-          const ev = data.event;
-          appendEvents([
-            {
-              id: ev.id,
-              timestamp: ev.timestamp,
-              employee: ev.employee ?? undefined,
-              level: ev.level || "info",
-              message: ev.message,
-            },
-          ]);
+      evtSource.onopen = () => {
+        retryDelay = 1000;
+        resyncJobState();
+      };
 
-          if (ev.type === "stage:start" && ev.employee) {
-            const role = ev.employee as Role;
-            setEmployeeActivity((prev) => ({
-              ...prev,
-              [role]: { status: "working", progress: 0, stage: ev.stage, message: ev.message },
+      evtSource.onmessage = (msg) => {
+        try {
+          const data = JSON.parse(msg.data);
+
+          if (data.kind === "snapshot") {
+            const snapLogs: PipelineEvent[] = (data.logs || []).map((l: any) => ({
+              id: `db-${l.id}`,
+              timestamp: l.createdAt,
+              employee: l.employeeId ?? undefined,
+              level: l.level || "info",
+              message: l.message,
             }));
-            setSelectedEmployee(role);
-            setCourier(null);
-          } else if (ev.type === "stage:progress" && ev.employee) {
-            const role = ev.employee as Role;
-            setEmployeeActivity((prev) => ({
-              ...prev,
-              [role]: {
-                status: "working",
-                progress: ev.progress ?? 50,
-                stage: ev.stage,
+            const recentStudio: PipelineEvent[] = (data.recentEvents || []).map((e: any) => ({
+              id: e.id,
+              timestamp: e.timestamp,
+              employee: e.employee ?? undefined,
+              level: e.level || "info",
+              message: e.message,
+            }));
+            appendEvents([...snapLogs, ...recentStudio]);
+            refreshJobs();
+            return;
+          }
+
+          if (data.kind === "studio" && data.event) {
+            const ev = data.event as StudioEvent;
+            studioSeqRef.current += 1;
+            const nextSeq = studioSeqRef.current;
+            setStudioQueue((prev) => [...prev.slice(-39), { seq: nextSeq, event: ev }]);
+            appendEvents([
+              {
+                id: ev.id,
+                timestamp: ev.timestamp,
+                employee: ev.employee ?? undefined,
+                level: ev.level || "info",
                 message: ev.message,
               },
-            }));
-          } else if (ev.type === "stage:end" && ev.employee) {
-            const role = ev.employee as Role;
-            setEmployeeActivity((prev) => ({
-              ...prev,
-              [role]: { status: "done", progress: 100, stage: ev.stage, message: ev.message },
-            }));
-            refreshJobs();
-            refreshBudget();
-          } else if (ev.type === "courier:handoff" && ev.fromDesk && ev.toDesk) {
-            triggerCourierMove(ev.fromDesk, ev.toDesk, ev.message, ev.jobTitle || "Active Reel");
-          } else if (ev.type === "gate:waiting") {
-            const gateRole: Role = ev.gate === "KEYFRAME_REVIEW" ? "illustrator" : "scriptwriter";
-            setEmployeeActivity((prev) => ({
-              ...prev,
-              [gateRole]: { status: "waiting", progress: 100, stage: ev.gate, message: ev.message },
-            }));
-            setCourier(null);
-            refreshJobs();
-          } else if (ev.type === "gate:resolved") {
-            if (ev.gate) {
-              const gateRole: Role = ev.gate === "KEYFRAME_REVIEW" ? "illustrator" : "scriptwriter";
-              setEmployeeActivity((prev) => ({
-                ...prev,
-                [gateRole]: { status: "done", progress: 100, stage: ev.gate, message: ev.message },
-              }));
-            }
-            refreshJobs();
-          } else if (ev.type === "job:state") {
-            refreshJobs();
-          } else if (ev.type === "job:done") {
-            setCourier(null);
-            setEmployeeActivity((prev) => {
-              const next: Partial<Record<Role, EmployeeActivity>> = {};
-              for (const r of ROSTER) {
-                const cur = prev[r.id];
-                next[r.id] =
-                  cur?.status === "error"
-                    ? cur
-                    : { status: "done", progress: 100, stage: cur?.stage, message: cur?.message };
-              }
-              return next;
-            });
-            refreshJobs();
-            refreshBudget();
-            refreshStaff();
-          } else if (ev.type === "job:error") {
-            setCourier(null);
-            if (ev.employee) {
+            ]);
+
+            if (ev.type === "stage:start" && ev.employee) {
               const role = ev.employee as Role;
               setEmployeeActivity((prev) => ({
                 ...prev,
-                [role]: { status: "error", message: ev.message },
+                [role]: { status: "working", progress: 0, stage: ev.stage, message: ev.message },
               }));
+              setSelectedEmployee(role);
+              setCourier(null);
+            } else if (ev.type === "stage:progress" && ev.employee) {
+              const role = ev.employee as Role;
+              setEmployeeActivity((prev) => ({
+                ...prev,
+                [role]: {
+                  status: "working",
+                  progress: ev.progress ?? 50,
+                  stage: ev.stage,
+                  message: ev.message,
+                },
+              }));
+            } else if (ev.type === "stage:end" && ev.employee) {
+              const role = ev.employee as Role;
+              setEmployeeActivity((prev) => ({
+                ...prev,
+                [role]: { status: "done", progress: 100, stage: ev.stage, message: ev.message },
+              }));
+              // Clear any stage error immediately upon success
+              setRawJobs((prev) =>
+                prev.map((j) => (j.error ? { ...j, error: null } : j)),
+              );
+              setJobs((prev) =>
+                prev.map((j) => (j.error ? { ...j, error: undefined } : j)),
+              );
+              addToast("success", "Stage Complete", `${ev.employee} finished ${ev.stage || "stage"}`);
+              refreshJobs();
+              refreshBudget();
+            } else if (ev.type === "courier:handoff" && ev.fromDesk && ev.toDesk) {
+              triggerCourierMove(ev.fromDesk, ev.toDesk, ev.message, ev.jobTitle || "Active Reel");
+            } else if (ev.type === "gate:waiting") {
+              const gateRole: Role =
+                ev.gate === "FINAL_REVIEW"
+                  ? "editor"
+                  : ev.gate === "KEYFRAME_REVIEW"
+                    ? "illustrator"
+                    : "scriptwriter";
+              setEmployeeActivity((prev) => ({
+                ...prev,
+                [gateRole]: { status: "waiting", progress: 100, stage: ev.gate, message: ev.message },
+              }));
+              setCourier(null);
+              addToast(
+                "warning",
+                "Gate Waiting Approval",
+                `${ev.gate === "FINAL_REVIEW" ? "Gate 3: Final Cut" : ev.gate === "KEYFRAME_REVIEW" ? "Gate 2: Keyframes" : "Gate 1: Script"} is waiting for approval`,
+              );
+              refreshJobs();
+            } else if (ev.type === "gate:resolved") {
+              if (ev.gate) {
+                const gateRole: Role =
+                  ev.gate === "FINAL_REVIEW"
+                    ? "editor"
+                    : ev.gate === "KEYFRAME_REVIEW"
+                      ? "illustrator"
+                      : "scriptwriter";
+                setEmployeeActivity((prev) => ({
+                  ...prev,
+                  [gateRole]: { status: "done", progress: 100, stage: ev.gate, message: ev.message },
+                }));
+              }
+              refreshJobs();
+            } else if (ev.type === "job:state") {
+              refreshJobs();
+            } else if (ev.type === "job:done") {
+              setCourier(null);
+              // Clear any stage error immediately upon reel completion
+              setRawJobs((prev) =>
+                prev.map((j) => ({ ...j, error: null, state: "DONE" })),
+              );
+              setJobs((prev) =>
+                prev.map((j) => ({ ...j, error: undefined, state: "DONE" })),
+              );
+              setEmployeeActivity((prev) => {
+                const next: Partial<Record<Role, EmployeeActivity>> = {};
+                for (const r of ROSTER) {
+                  next[r.id] = { status: "done", progress: 100, stage: "DONE", message: "Completed" };
+                }
+                return next;
+              });
+              addToast("success", "Reel Finished!", "Reel production completed! Final video & export package ready.");
+              refreshJobs();
+              refreshBudget();
+              refreshStaff();
+            } else if (ev.type === "job:error") {
+              setCourier(null);
+              if (ev.employee) {
+                const role = ev.employee as Role;
+                setEmployeeActivity((prev) => ({
+                  ...prev,
+                  [role]: { status: "error", message: ev.message },
+                }));
+              }
+              addToast("error", "Pipeline Error", ev.message || "Stage failed with error");
+              refreshJobs();
+            } else if (ev.type === "demo:reset") {
+              setJobs([]);
+              setRawJobs([]);
+              setEvents([]);
+              setEmployeeActivity({});
+              setCourier(null);
+              setSelectedStats(undefined);
+              addToast("info", "Demo Reset", "Database state cleared and reset to initial factory demo.");
+              refreshJobs();
+              refreshBudget();
+              refreshSettings();
+              refreshStaff();
             }
-            refreshJobs();
-          } else if (ev.type === "demo:reset") {
-            setJobs([]);
-            setRawJobs([]);
-            setEvents([]);
-            setEmployeeActivity({});
-            setCourier(null);
-            refreshJobs();
-            refreshBudget();
-            refreshStaff();
           }
-          return;
+        } catch {
+          // ignore malformed message
         }
-      } catch {
-        // ignore ping or malformed frame
-      }
-    };
+      };
+
+      evtSource.onerror = () => {
+        evtSource?.close();
+        if (!isMounted) return;
+        // Auto-reconnect with exponential backoff (min 1s, max 15s) with slight jitter
+        retryDelay = Math.min(15000, Math.round(retryDelay * 1.5 + Math.random() * 250));
+        sseTimeout = setTimeout(connectSSE, retryDelay);
+      };
+    }
+
+    connectSSE();
 
     return () => {
-      evtSource.close();
+      isMounted = false;
+      if (sseTimeout) clearTimeout(sseTimeout);
+      evtSource?.close();
       if (courierTimerRef.current) clearTimeout(courierTimerRef.current);
     };
-  }, [appendEvents, refreshBudget, refreshJobs, refreshSettings, refreshStaff, triggerCourierMove]);
+  }, [addToast, appendEvents, refreshBudget, refreshJobs, refreshSettings, refreshStaff, triggerCourierMove]);
 
   const employees: EmployeeInfo[] = ROSTER.map((r) => {
     const live = employeeActivity[r.id];
     let status: EmployeeStatus = live?.status ?? "idle";
     const progress = live?.progress;
-    const taskMessage = live?.message;
+    let taskMessage = live?.message;
 
     if (activeJob) {
       if (activeJob.state === "ERROR") {
@@ -526,6 +768,16 @@ export default function AppStudio() {
       }
     } else if (rawJobs[0]?.state === "DONE" && !live) {
       status = "done";
+    } else if (
+      (displayJob?.state === "ERROR" || displayJob?.state === "PAUSED_BUDGET") &&
+      !live
+    ) {
+      if (latestErroredRun?.employeeId === r.id) {
+        status = "error";
+        taskMessage = activeRawJob?.error ?? undefined;
+      } else if (activeRawJob?.stageRuns?.some((sr) => sr.employeeId === r.id && sr.status === "done")) {
+        status = "done";
+      }
     }
 
     const propsMap: Record<Role, string> = {
@@ -557,19 +809,25 @@ export default function AppStudio() {
       name: "SCRIPT_REVIEW",
       label: "Gate 1: Script Review",
       isWaiting: activeJob?.state === "SCRIPT_REVIEW",
-      jobId: activeJob?.id,
+      jobId: activeJob?.id ?? displayJob?.id,
     },
     {
       name: "KEYFRAME_REVIEW",
       label: "Gate 2: Keyframe Review",
       isWaiting: activeJob?.state === "KEYFRAME_REVIEW",
-      jobId: activeJob?.id,
+      jobId: activeJob?.id ?? displayJob?.id,
+    },
+    {
+      name: "FINAL_REVIEW",
+      label: "Gate 3: Final Cut Review",
+      isWaiting: activeJob?.state === "FINAL_REVIEW",
+      jobId: activeJob?.id ?? displayJob?.id,
     },
   ];
 
   const handleGateSubmit = async (
     jobId: string,
-    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW",
+    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW",
     payload: GateReviewSubmission,
   ) => {
     const res = await fetch(`/api/jobs/${jobId}/approve`, {
@@ -582,7 +840,8 @@ export default function AppStudio() {
       throw new Error(err.error || "Gate update failed");
     }
     if (payload.decision === "approved") {
-      const gateRole: Role = gate === "KEYFRAME_REVIEW" ? "illustrator" : "scriptwriter";
+      const gateRole: Role =
+        gate === "FINAL_REVIEW" ? "editor" : gate === "KEYFRAME_REVIEW" ? "illustrator" : "scriptwriter";
       setEmployeeActivity((prev) => ({
         ...prev,
         [gateRole]: { status: "done", progress: 100, stage: gate },
@@ -592,11 +851,157 @@ export default function AppStudio() {
   };
 
   const handleRetryStage = async (jobId: string) => {
+    setEmployeeActivity({});
+    setCourier(null);
+    // Clear error card immediately upon clicking retry
+    setRawJobs((prev) =>
+      prev.map((j) => (j.id === jobId ? { ...j, error: null, state: j.state === "ERROR" ? "ANIMATING" : j.state } : j)),
+    );
+    setJobs((prev) =>
+      prev.map((j) => (j.id === jobId ? { ...j, error: undefined, state: j.state === "ERROR" ? "ANIMATING" : j.state } : j)),
+    );
     await fetch(`/api/jobs/${jobId}/retry`, { method: "POST" });
-    refreshJobs();
+    await resyncJobState();
   };
 
-  const handleCreateReel = async (data: { topic: string; targetSeconds: number; platforms: any[] }) => {
+  const handleResumeJob = async (jobId: string, action: "RESUME" | "RESUME_DRAFT" | "CANCEL") => {
+    try {
+      const res = await fetch(`/api/jobs/${jobId}/resume`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "Resume failed" }));
+        addToast("error", "Resume Failed", err.error || "Could not resume job");
+      } else {
+        addToast(
+          "info",
+          "Job Updated",
+          action === "CANCEL" ? "Reel cancelled" : `Reel resumed with ${action === "RESUME_DRAFT" ? "Draft Tier" : "Standard Tier"}`,
+        );
+      }
+      await refreshJobs();
+      await refreshBudget();
+    } catch (e) {
+      addToast("error", "Error", String(e));
+    }
+  };
+
+  const confirmCancelReel = (jobId: string) => {
+    setConfirmModal({
+      isOpen: true,
+      title: "Cancel Reel",
+      message: "Are you sure you want to cancel this reel? Any in-flight work will be terminated.",
+      danger: true,
+      onConfirm: async () => {
+        setConfirmModal(null);
+        await handleResumeJob(jobId, "CANCEL");
+      },
+    });
+  };
+
+  const confirmResetDemo = () => {
+    setConfirmModal({
+      isOpen: true,
+      title: "Reset Studio Demo",
+      message: "Are you sure you want to reset all jobs and data? The database will be restored to clean demo fixtures.",
+      danger: true,
+      onConfirm: async () => {
+        setConfirmModal(null);
+        await handleResetDemo();
+      },
+    });
+  };
+
+  // Keyboard Shortcuts (A = approve gate, R = review, Esc = close modal/inspector, 1-8 = desks, 9 = Ivo/Costs, ? = help)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") {
+        return;
+      }
+
+      if (e.key === "?") {
+        e.preventDefault();
+        setIsShortcutsOpen((prev) => !prev);
+        return;
+      }
+
+      if (e.key === "Escape") {
+        if (isShortcutsOpen) {
+          setIsShortcutsOpen(false);
+          return;
+        }
+        if (confirmModal) {
+          setConfirmModal(null);
+          return;
+        }
+        if (gateModal) {
+          setGateModal(null);
+          return;
+        }
+        if (isNewReelOpen) {
+          setIsNewReelOpen(false);
+          return;
+        }
+        return;
+      }
+
+      if (e.key === "a" || e.key === "A") {
+        const waitingGate = gates.find((g) => g.isWaiting);
+        if (waitingGate && waitingGate.jobId) {
+          e.preventDefault();
+          handleGateSubmit(waitingGate.jobId, waitingGate.name, { decision: "approved" });
+          addToast("success", "Gate Approved", `Approved ${waitingGate.label} via 'A' shortcut`);
+        }
+        return;
+      }
+
+      if (e.key === "r" || e.key === "R") {
+        const waitingGate = gates.find((g) => g.isWaiting);
+        if (waitingGate && waitingGate.jobId) {
+          e.preventDefault();
+          setGateModal({ jobId: waitingGate.jobId, gate: waitingGate.name });
+        }
+        return;
+      }
+
+      const deskMap: Record<string, Role> = {
+        "1": "producer",
+        "2": "scriptwriter",
+        "3": "artDirector",
+        "4": "illustrator",
+        "5": "voiceActor",
+        "6": "animator",
+        "7": "editor",
+        "8": "socialManager",
+      };
+      if (deskMap[e.key]) {
+        e.preventDefault();
+        setSelectedEmployee(deskMap[e.key]);
+        setActiveTab("office-floor");
+        return;
+      }
+
+      if (e.key === "9") {
+        e.preventDefault();
+        setActiveTab("budget-costs");
+        return;
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [addToast, confirmModal, gateModal, gates, handleGateSubmit, isNewReelOpen, isShortcutsOpen]);
+
+  const handleCreateReel = async (data: {
+    topic: string;
+    targetSeconds: number;
+    platforms: any[];
+    mode?: "standard" | "build-up";
+    forceDraftTier?: boolean;
+  }) => {
     setEmployeeActivity({});
     setCourier(null);
     await fetch("/api/jobs", {
@@ -605,6 +1010,7 @@ export default function AppStudio() {
       body: JSON.stringify(data),
     });
     refreshJobs();
+    refreshBudget();
   };
 
   const handleResetDemo = async () => {
@@ -617,6 +1023,22 @@ export default function AppStudio() {
       setEvents([]);
       setEmployeeActivity({});
       setCourier(null);
+      studioSeqRef.current += 1;
+      const resetSeq = studioSeqRef.current;
+      setStudioQueue((prev) => [
+        ...prev.slice(-39),
+        {
+          seq: resetSeq,
+          event: {
+            id: `local-reset-${resetSeq}`,
+            type: "demo:reset",
+            jobId: "",
+            message: "Demo reset",
+            level: "info",
+            timestamp: new Date().toISOString(),
+          },
+        },
+      ]);
       await refreshJobs();
       await refreshBudget();
       await refreshStaff();
@@ -654,6 +1076,7 @@ export default function AppStudio() {
   }
 
   const parsedScript = parseStageJson<Script>(activeRawJob, "SCRIPTING");
+  const parsedArtPlan = parseStageJson<ArtPlan>(activeRawJob, "ART_PLANNING");
   const parsedSocial = parseStageJson<Social>(activeRawJob, "SOCIAL");
   const activeArtifacts = buildJobArtifacts(activeRawJob);
 
@@ -680,20 +1103,27 @@ export default function AppStudio() {
   const modalArtifacts = buildJobArtifacts(modalRawJob);
   const modalScript = parseStageJson<Script>(modalRawJob, "SCRIPTING");
 
+  const isFullPageScrollTab =
+    activeTab === "settings" || activeTab === "budget-costs" || activeTab === "content-calendar";
+
   return (
-    <div className="min-h-screen bg-surface text-on-surface">
+    <div className="h-screen w-screen overflow-hidden bg-surface text-on-surface flex flex-col">
       <CrtOverlay />
 
       <Header
         budgetMtdPhp={budgetData.mtdPhp}
         budgetCapPhp={budgetData.budgetCapPhp}
-        inFlightCount={jobs.filter((j) => !["DONE", "ERROR", "REJECTED"].includes(j.state)).length}
+        todaySpendPhp={budgetData.todaySpendPhp}
+        forecastMonthEndPhp={budgetData.forecast.forecastMonthEndPhp}
+        inFlightCount={queueStats.inFlight}
+        queuedCount={queueStats.queued}
         isPaused={isPaused}
         onTogglePause={() => setIsPaused(!isPaused)}
         activeStage={activeJob?.state}
         isMockMode={settingsData.mockMode}
-        onResetDemo={handleResetDemo}
+        onResetDemo={confirmResetDemo}
         isResetting={isResetting}
+        onOpenShortcuts={() => setIsShortcutsOpen(true)}
       />
 
       <Sidebar
@@ -704,7 +1134,14 @@ export default function AppStudio() {
         isMockMode={settingsData.mockMode}
       />
 
-      <main className="pl-60 pt-16 pb-14 px-4 overflow-y-auto">
+      <main
+        id="main-content"
+        tabIndex={0}
+        data-testid="main-content"
+        className={`fixed top-14 bottom-12 left-60 right-0 p-2 sm:p-3 md:p-4 flex flex-col min-h-0 min-w-0 focus:outline-none ${
+          isFullPageScrollTab ? "overflow-y-auto" : "overflow-hidden"
+        }`}
+      >
         {activeTab === "office-floor" && (
           <OfficeFloorView
             employees={employees}
@@ -712,9 +1149,16 @@ export default function AppStudio() {
             onSelectEmployee={setSelectedEmployee}
             activeJob={displayJob}
             courier={courier}
+            incomingEvents={studioQueue}
+            isPaused={isPaused}
+            fxUsdPhp={budgetData.fxUsdPhp}
+            budgetMtdPhp={budgetData.mtdPhp}
+            budgetCapPhp={budgetData.budgetCapPhp}
             gates={gates}
             onOpenGateModal={(jobId, gate) => setGateModal({ jobId, gate })}
             onGateSubmit={handleGateSubmit}
+            onRetryStage={handleRetryStage}
+            onResumeJob={handleResumeJob}
             onSaveSkill={handleSaveSkill}
             onRollbackSkill={handleRollbackSkill}
             inspectorData={{
@@ -726,7 +1170,9 @@ export default function AppStudio() {
               skillHistory: selectedStaff?.skillHistory,
               latestOutput: formattedOutput,
               parsedScript,
+              parsedArtPlan,
               parsedSocial,
+              jobError: activeRawJob?.error ?? null,
               artifacts: activeArtifacts,
               gateHistory: activeRawJob?.gates,
               logs: employeeLogs,
@@ -749,9 +1195,16 @@ export default function AppStudio() {
           />
         )}
 
+        {activeTab === "content-calendar" && (
+          <ContentCalendarView />
+        )}
+
         {activeTab === "staff-roster" && (
           <StaffRosterView
-            staff={staffData}
+            staff={staffData.map((s) => ({
+              ...s,
+              status: employees.find((e) => e.id === s.id)?.status ?? s.status,
+            }))}
             onSaveSkill={handleSaveSkill}
             onRollbackSkill={handleRollbackSkill}
           />
@@ -763,6 +1216,12 @@ export default function AppStudio() {
             fxUsdPhp={budgetData.fxUsdPhp}
             mtdPhp={budgetData.mtdPhp}
             mtdUsd={budgetData.mtdUsd}
+            todaySpendPhp={budgetData.todaySpendPhp}
+            forecast={budgetData.forecast}
+            spendByStage={budgetData.spendByStage}
+            spendByProvider={budgetData.spendByProvider}
+            dailySpend={budgetData.dailySpend}
+            reels={budgetData.reels}
             costEvents={budgetData.costEvents}
             reelsFinishedMonth={jobs.filter((j) => j.state === "DONE").length}
           />
@@ -773,14 +1232,28 @@ export default function AppStudio() {
             mockMode={settingsData.mockMode}
             budgetCapPhp={settingsData.budgetCapPhp}
             fxUsdPhp={settingsData.fxUsdPhp}
+            fxLastUpdated={settingsData.fxLastUpdated ?? undefined}
+            enforceDraftAt80={settingsData.enforceDraftAt80}
+            perReelSoftCapPhp={settingsData.perReelSoftCapPhp}
+            maxReelsInFlight={settingsData.maxReelsInFlight}
+            auditLog={settingsData.auditLog}
             keys={settingsData.keys}
+            activeVoiceId={settingsData.activeVoiceId}
+            burnAiBadge={settingsData.burnAiBadge}
+            onRefreshBudget={refreshBudget}
           />
         )}
       </main>
 
       <CommandConsole
         events={events}
-        onSubmitBrief={(topic) => handleCreateReel({ topic, targetSeconds: 24, platforms: ["tiktok"] })}
+        onSubmitBrief={(topic) =>
+          handleCreateReel({
+            topic,
+            targetSeconds: 24,
+            platforms: ["tiktok", "instagram", "youtube", "facebook"],
+          })
+        }
       />
 
       <NewReelModal
@@ -798,8 +1271,24 @@ export default function AppStudio() {
           gate={gateModal.gate}
           script={modalScript}
           keyframes={modalArtifacts.keyframes}
+          finalVideoArtifactId={modalArtifacts.finalVideoId || modalArtifacts.reelId}
+          posterArtifactId={modalArtifacts.posterId || modalArtifacts.thumbnailId}
           gateHistory={modalRawJob?.gates}
           onSubmit={(payload) => handleGateSubmit(gateModal.jobId, gateModal.gate, payload)}
+        />
+      )}
+
+      {/* Polish & Release Readiness Overlays */}
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      <KeyboardShortcutsModal isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
+      {confirmModal && (
+        <ConfirmDialog
+          isOpen={confirmModal.isOpen}
+          title={confirmModal.title}
+          message={confirmModal.message}
+          danger={confirmModal.danger}
+          onConfirm={confirmModal.onConfirm}
+          onCancel={() => setConfirmModal(null)}
         />
       )}
     </div>
