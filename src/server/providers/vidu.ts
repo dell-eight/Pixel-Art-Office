@@ -62,7 +62,7 @@ export class ViduStartEndVideoProvider implements VideoProvider {
     } else if (normModel.includes("vidu2") || normModel.includes("viduq2")) {
       requestedDuration = 4;
     }
-    const resolution = getViduResolution(model, "1080p");
+    const resolution = getViduResolution(model, req.resolution ?? "1080p");
     const fetchFn = this.opts.fetchFn ?? fetch;
 
     const [firstBytes, lastBytes] = await Promise.all([

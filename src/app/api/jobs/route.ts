@@ -94,7 +94,8 @@ export async function POST(req: Request) {
     const e = env();
     const body = await req.json();
     const forceDraftTier = Boolean(body.forceDraftTier);
-    const mode = body.mode === "build-up" ? "build-up" : "standard";
+    const mode: "pocket-engineer" | "build-up" | "standard" =
+      body.mode === "pocket-engineer" || body.mode === "build-up" ? body.mode : "standard";
     const renderer = body.renderer === "blender" ? "blender" : "image";
     const brief = BriefSchema.parse({
       topic: body.topic || (mode === "build-up" ? "How a storm drain system works" : "Building the perfect home office"),

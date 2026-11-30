@@ -2,7 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import { MechanicalButton } from "@/components/ui/MechanicalButton";
-import { REEL, ScriptSchema, type Script } from "@/shared/schemas";
+import { PeEpisodePlanReview } from "./PeEpisodePlanReview";
+import { PeClipReview } from "./PeClipReview";
+import { PeExportPanel, type PeExportStatus } from "./PeExportPanel";
+import { PeStillsGrid, type PeStillsStatus } from "./PeStillsGrid";
+import { PeEpisodePlanSchema, REEL, ScriptSchema, type PeEpisodePlan, type Script } from "@/shared/schemas";
 
 export interface GateDecisionItem {
   id: string;
@@ -31,13 +35,17 @@ export interface GateReviewSubmission {
   frameIndex?: number;
   targetStage?: "script" | "keyframe" | "voice" | "shot";
   editedScript?: Script;
+  /** Pocket Engineer Gate 1: the episode plan after the reviewer applied sync moves / edited narration. */
+  editedPePlan?: PeEpisodePlan;
 }
 
 export interface GateReviewPanelProps {
   jobId: string;
   jobTitle: string;
-  gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW";
+  gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW";
   script?: Script | null;
+  /** Pocket Engineer episode plan (Gate 1). When present it replaces the legacy script editor. */
+  pePlan?: PeEpisodePlan | null;
   keyframes?: KeyframeItem[];
   finalVideoArtifactId?: string;
   posterArtifactId?: string;
@@ -51,6 +59,7 @@ export function GateReviewPanel({
   jobTitle,
   gate,
   script,
+  pePlan,
   keyframes = [],
   finalVideoArtifactId,
   posterArtifactId,
@@ -63,6 +72,10 @@ export function GateReviewPanel({
   const [targetStage, setTargetStage] = useState<"script" | "keyframe" | "voice" | "shot">("shot");
   const [draftScript, setDraftScript] = useState<Script | null>(script ?? null);
   const [isDirty, setIsDirty] = useState(false);
+  const [draftPePlan, setDraftPePlan] = useState<PeEpisodePlan | null>(pePlan ?? null);
+  const [peDirty, setPeDirty] = useState(false);
+  const [stillsStatus, setStillsStatus] = useState<PeStillsStatus | null>(null);
+  const [exportStatus, setExportStatus] = useState<PeExportStatus | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [gate2Estimate, setGate2Estimate] = useState<any>(null);
@@ -80,11 +93,13 @@ export function GateReviewPanel({
 
   useEffect(() => {
     setDraftScript(script ?? null);
+    setDraftPePlan(pePlan ?? null);
+    setPeDirty(false);
     setIsDirty(false);
     setErrorMsg(null);
     setSelectedFrame(undefined);
     setComment("");
-  }, [jobId, gate, script]);
+  }, [jobId, gate, script, pePlan]);
 
   const totalSeconds = draftScript ? draftScript.beats.reduce((sum, b) => sum + b.seconds, 0) : 0;
 
@@ -121,6 +136,40 @@ export function GateReviewPanel({
       validatedScript = parsed.data;
     }
 
+    // Pocket Engineer Gate 2: approving is blocked only by a missing image; review flags need an override note.
+    if (gate === "KEYFRAME_REVIEW" && decision === "approved" && stillsStatus) {
+      if (stillsStatus.missing > 0) {
+        setErrorMsg(`Cannot approve: ${stillsStatus.missing} image(s) are missing. Reroll or upload them first.`);
+        return;
+      }
+      if (stillsStatus.warnings > 0 && !trimmed) {
+        setErrorMsg(`${stillsStatus.warnings} review flag(s) are open. Add a note to approve anyway, or fix them first.`);
+        return;
+      }
+    }
+
+    // Pocket Engineer Gate 3: needs the CapCut export; failed checks need an override note.
+    if (gate === "FINAL_REVIEW" && decision === "approved" && exportStatus) {
+      if (!exportStatus.hasExport) {
+        setErrorMsg("Cannot approve: there is no CapCut export yet.");
+        return;
+      }
+      if (exportStatus.fails > 0 && !trimmed) {
+        setErrorMsg(`${exportStatus.fails} export check(s) failed. Fix the file, or add a note to approve anyway.`);
+        return;
+      }
+    }
+
+    let validatedPePlan: PeEpisodePlan | undefined;
+    if (gate === "SCRIPT_REVIEW" && draftPePlan && decision === "approved") {
+      const parsed = PeEpisodePlanSchema.safeParse(draftPePlan);
+      if (!parsed.success) {
+        setErrorMsg(parsed.error.issues.map((i) => i.message).join("; "));
+        return;
+      }
+      if (peDirty) validatedPePlan = parsed.data;
+    }
+
     setSubmitting(true);
     try {
       await onSubmit({
@@ -129,6 +178,7 @@ export function GateReviewPanel({
         frameIndex: gate === "KEYFRAME_REVIEW" ? selectedFrame : undefined,
         targetStage: gate === "FINAL_REVIEW" && decision === "request_changes" ? targetStage : undefined,
         editedScript: validatedScript,
+        editedPePlan: validatedPePlan,
       });
       setComment("");
     } catch (err) {
@@ -150,15 +200,29 @@ export function GateReviewPanel({
                 ? "GATE 1: SCRIPT REVIEW"
                 : gate === "KEYFRAME_REVIEW"
                   ? "GATE 2: KEYFRAME REVIEW"
-                  : "GATE 3: FINAL CUT REVIEW"}
+                  : gate === "CLIP_REVIEW"
+                    ? "CLIP REVIEW"
+                    : "GATE 3: FINAL CUT REVIEW"}
             </span>
           </div>
           <span className="text-label-xs text-on-surface-variant truncate max-w-[160px]">{jobTitle}</span>
         </div>
       </div>
 
+      {/* Gate 1 (Pocket Engineer): 10-shot episode plan */}
+      {gate === "SCRIPT_REVIEW" && draftPePlan && (
+        <PeEpisodePlanReview
+          plan={draftPePlan}
+          onChange={(p) => {
+            setDraftPePlan(p);
+            setPeDirty(true);
+          }}
+          onError={setErrorMsg}
+        />
+      )}
+
       {/* Gate 1: Full Script (Editable before Approve) */}
-      {gate === "SCRIPT_REVIEW" && draftScript && (
+      {gate === "SCRIPT_REVIEW" && !draftPePlan && draftScript && (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-label-xs">
             <span className="text-outline uppercase">Script (Editable before Approve)</span>
@@ -233,6 +297,12 @@ export function GateReviewPanel({
           </div>
         </div>
       )}
+
+      {/* Clip review (Pocket Engineer): hero clips, automated review, retry / fallback status */}
+      {gate === "CLIP_REVIEW" && <PeClipReview jobId={jobId} />}
+
+      {/* Gate 2 (Pocket Engineer): stills with reroll / upload; renders nothing for other modes */}
+      {gate === "KEYFRAME_REVIEW" && <PeStillsGrid jobId={jobId} onStatus={setStillsStatus} />}
 
       {/* Gate 2: Keyframe Image Grid with Single-Frame Selector */}
       {gate === "KEYFRAME_REVIEW" && (
@@ -335,6 +405,9 @@ export function GateReviewPanel({
           )}
         </div>
       )}
+
+      {/* Gate 3 (Pocket Engineer): the CapCut export and its check; renders nothing for other modes */}
+      {gate === "FINAL_REVIEW" && <PeExportPanel jobId={jobId} onStatus={setExportStatus} />}
 
       {/* Gate 3: Final Cut Video Preview & Target Stage Routing */}
       {gate === "FINAL_REVIEW" && (

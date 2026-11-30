@@ -5,7 +5,9 @@ import { dataDir, env } from "@/server/env";
 import { DbRecorder } from "@/server/pipeline/dbRecorder";
 import { emitStudioEvent } from "@/server/pipeline/events";
 import { runStateMachinePipeline } from "@/server/pipeline/stateMachine";
-import { ScriptSchema } from "@/shared/schemas";
+import { writeEpisodePlanFiles } from "@/server/pipeline/pocketEngineer/episodePlan";
+import { normalizePeEpisodePlan } from "@/shared/peEpisode";
+import { PeEpisodePlanSchema, ScriptSchema } from "@/shared/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +15,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const { id } = await ctx.params;
   try {
     const e = env();
-    const { gate, decision, comment, frameIndex, targetStage, editedScript } = await req.json();
+    const { gate, decision, comment, frameIndex, targetStage, editedScript, editedPePlan } = await req.json();
 
-    if (!["SCRIPT_REVIEW", "KEYFRAME_REVIEW", "FINAL_REVIEW"].includes(gate)) {
+    if (!["SCRIPT_REVIEW", "KEYFRAME_REVIEW", "FINAL_REVIEW", "CLIP_REVIEW"].includes(gate)) {
       return Response.json({ error: "Invalid gate name" }, { status: 400 });
     }
     if (!["approved", "request_changes", "rejected"].includes(decision)) {
@@ -70,6 +72,38 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       }
     }
 
+    // Pocket Engineer Gate 1: the reviewer applied sync moves / edited narration. Validate, save, and record it
+    // as the newest SCRIPTING output (same inputHash) so the resumed pipeline picks it up from the stage cache.
+    if (decision === "approved" && gate === "SCRIPT_REVIEW" && editedPePlan) {
+      const parsed = PeEpisodePlanSchema.safeParse(normalizePeEpisodePlan(editedPePlan));
+      if (!parsed.success) {
+        return Response.json(
+          { error: `Invalid edited episode plan: ${parsed.error.issues.map((i) => i.message).join("; ")}` },
+          { status: 400 },
+        );
+      }
+      await writeEpisodePlanFiles(jobDir, parsed.data);
+      const lastPlanRun = await prisma.stageRun.findFirst({
+        where: { jobId: id, stage: "SCRIPTING", status: "done" },
+        orderBy: [{ finishedAt: "desc" }, { startedAt: "desc" }],
+      });
+      if (lastPlanRun) {
+        const now = new Date();
+        await prisma.stageRun.create({
+          data: {
+            jobId: id,
+            stage: "SCRIPTING",
+            employeeId: "scriptwriter",
+            status: "done",
+            inputHash: lastPlanRun.inputHash,
+            outputJson: JSON.stringify(parsed.data),
+            startedAt: now,
+            finishedAt: now,
+          },
+        });
+      }
+    }
+
     let storedComment: string | null = cleanComment || null;
     if (gate === "FINAL_REVIEW" && targetStage && ["script", "keyframe", "voice", "shot"].includes(targetStage)) {
       storedComment = `[Stage: ${targetStage}] ${cleanComment}`;
@@ -91,7 +125,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       data: {
         jobId: id,
         employeeId:
-          gate === "FINAL_REVIEW" ? "editor" : gate === "KEYFRAME_REVIEW" ? "illustrator" : "scriptwriter",
+          gate === "FINAL_REVIEW" ? "editor" : gate === "CLIP_REVIEW" ? "animator" : gate === "KEYFRAME_REVIEW" ? "illustrator" : "scriptwriter",
         level: decision === "rejected" ? "warn" : "info",
         message: msg,
       },
