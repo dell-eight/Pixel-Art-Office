@@ -41,10 +41,17 @@ const EnvSchema = z.object({
   GEMINI_IMAGE_MODEL: optStr,
   GEMINI_VIDEO_MODEL: optStr,
   VEO_MODEL: optStr,
+  // TODO(pocket-engineer): PE mode should use Vidu's Q2-pro-fast model. Verify the exact API model id
+  // against Vidu's API docs before setting it here; until then the existing default (viduq1) applies.
   VIDU_MODEL: optStr,
   ELEVENLABS_MODEL: optStr,
   ELEVENLABS_VOICE_ID: optStr,
-  BUDGET_CAP_PHP: z.coerce.number().positive().default(6000),
+  GEMINI_IMAGE_SIZE: z.string().default("2K"),
+  PE_POST_TIME: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "PE_POST_TIME must be HH:mm").default("19:00"),
+  PE_OUTPUT_ROOT: z.string().default("C:\\PocketEngineer_Outputs"),
+  PE_LOUDNESS_TARGET_LUFS: z.coerce.number().default(-14),
+  PE_LOUDNESS_FLOOR_LUFS: z.coerce.number().default(-16),
+  BUDGET_CAP_PHP: z.coerce.number().positive().default(5000),
   FX_USD_PHP: z.coerce.number().positive().default(58),
   MAX_REELS_IN_FLIGHT: z.coerce.number().int().positive().default(1),
 });

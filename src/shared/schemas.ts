@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PE_CTA_LINE } from "./pocketEngineer";
 
 /** Reel format constants (spec: 20-35 s, 9:16, 4-8 s beats). */
 export const REEL = {
@@ -9,6 +10,19 @@ export const REEL = {
   maxSeconds: 35,
   minBeatSeconds: 4,
   maxBeatSeconds: 8,
+} as const;
+
+/** Pocket Engineer series format (see src/shared/pocketEngineer.ts for the rest of the series constants). */
+export const PE_REEL = {
+  width: 1080,
+  height: 1920,
+  fps: 30,
+  minSeconds: 45,
+  targetSeconds: [55, 60],
+  maxSeconds: 60,
+  shotCount: 10,
+  targetWords: 130,
+  heroClipRange: [3, 5],
 } as const;
 
 export const BUILD_UP_REEL = {
@@ -26,7 +40,10 @@ export const BriefSchema = z.object({
   audience: z.string().default("general"),
   platforms: z.array(z.enum(["tiktok", "instagram", "youtube", "facebook"])).min(1).default(["tiktok"]),
   tone: z.string().default("curious, friendly"),
-  mode: z.enum(["build-up", "standard"]).default("standard").optional(),
+  mode: z.enum(["pocket-engineer", "build-up", "standard"]).default("pocket-engineer").optional(),
+  episodeNumber: z.number().int().positive().optional(),
+  machine: z.string().min(1).optional(),
+  batchId: z.string().min(1).optional(),
   renderer: z.enum(["image", "blender", "ai-keyframe-video", "cartoony-25d-cutaway", "blender-cartoony-cutaway"]).default("image").optional(),
 });
 export type Brief = z.infer<typeof BriefSchema>;
@@ -608,3 +625,208 @@ export const SocialSchema = z.object({
 export type Social = z.infer<typeof SocialSchema>;
 export const SocialPackageSchema = SocialSchema;
 export type SocialPackage = Social;
+
+/* ---------------- Pocket Engineer episode plan (Phase 2) ---------------- */
+
+export const PE_SECTIONS = ["hook", "intact", "slice", "follow", "payoff"] as const;
+export const PeSectionSchema = z.enum(PE_SECTIONS);
+export type PeSection = z.infer<typeof PeSectionSchema>;
+
+export const PE_THINGS_TO_FOLLOW = ["water", "heat", "electricity", "force"] as const;
+
+export const PeShotKindSchema = z.enum(["still", "vidu", "hardcut", "reverse"]);
+export type PeShotKind = z.infer<typeof PeShotKindSchema>;
+
+/** shot-03, shot-05b, shot-03-start, shot-07a-end */
+export const PE_IMAGE_STEM_RE = /^shot-(\d{2})([a-z])?(-start|-end)?$/;
+
+/** Pip's output: the episode idea. */
+export const PeEpisodeIdeaSchema = z.object({
+  episodeNumber: z.number().int().positive().optional(),
+  machine: z.string().min(2),
+  oneIdea: z.string().min(5),
+  thingToFollow: z.enum(PE_THINGS_TO_FOLLOW),
+  hook: z.string().min(5),
+  factsToVerify: z.array(z.string()).default([]),
+  safetyNote: z.string().optional(),
+});
+export type PeEpisodeIdea = z.infer<typeof PeEpisodeIdeaSchema>;
+
+export const PeShotSchema = z.object({
+  index: z.number().int().min(1).max(PE_REEL.shotCount),
+  section: PeSectionSchema,
+  seconds: z.number().positive(),
+  narration: z.string().min(3),
+  onScreenCaption: z.string().optional(),
+  keywordsOrange: z.array(z.string()).default([]),
+  kind: PeShotKindSchema,
+  /** exact file stems, e.g. shot-03-start, shot-03-end, shot-08a, shot-08b */
+  images: z.array(z.string().regex(PE_IMAGE_STEM_RE, "image stems look like shot-03, shot-05b, shot-03-start")).min(1),
+  /** human-readable "Images used" column, e.g. "shot-03-start -> shot-03-end" */
+  imagesUsed: z.string().default(""),
+  capcutEdits: z.array(z.string()).default([]),
+  sfx: z.array(z.string()).default([]),
+  orangePart: z.string().min(1),
+});
+export type PeShot = z.infer<typeof PeShotSchema>;
+
+export const PeSyncSuggestionSchema = z.object({
+  fromShot: z.number().int().min(1).max(PE_REEL.shotCount),
+  toShot: z.number().int().min(1).max(PE_REEL.shotCount),
+  sentence: z.string().min(1),
+  reason: z.string().min(1),
+});
+export type PeSyncSuggestion = z.infer<typeof PeSyncSuggestionSchema>;
+
+export const PeNarrationSyncSchema = z.object({
+  suggestions: z.array(PeSyncSuggestionSchema).default([]),
+});
+export type PeNarrationSync = z.infer<typeof PeNarrationSyncSchema>;
+
+/** One verified part of the real machine (Phase 3). */
+export const PePartSchema = z.object({
+  /** stable id, e.g. "heating_element"; prompts reference parts by id */
+  id: z.string().regex(/^[a-z][a-z0-9_]*$/, "part ids are snake_case"),
+  name: z.string().min(2),
+  whereItSits: z.string().min(3),
+  connectsTo: z.array(z.string()).default([]),
+  material: z.string().min(2),
+  movesInShot: z.array(z.number().int().min(1).max(PE_REEL.shotCount)).default([]),
+});
+export type PePart = z.infer<typeof PePartSchema>;
+
+export const PePartsSheetSchema = z
+  .object({
+    machine: z.string().min(2),
+    parts: z.array(PePartSchema).min(3),
+    /** things that must NEVER be drawn (e.g. "gears in a drill handle") */
+    mustNotDraw: z.array(z.string().min(2)).default([]),
+    simplifications: z.array(z.string()).default([]),
+    sources: z.array(z.string()).default([]),
+  })
+  .superRefine((sheet, ctx) => {
+    const ids = new Set<string>();
+    sheet.parts.forEach((p, i) => {
+      if (ids.has(p.id)) ctx.addIssue({ code: "custom", message: `duplicate part id "${p.id}"`, path: ["parts", i, "id"] });
+      ids.add(p.id);
+    });
+    sheet.parts.forEach((p, i) => {
+      for (const c of p.connectsTo) {
+        if (!ids.has(c)) ctx.addIssue({ code: "custom", message: `part "${p.id}" connects to unknown part "${c}"`, path: ["parts", i, "connectsTo"] });
+      }
+    });
+  });
+export type PePartsSheet = z.infer<typeof PePartsSheetSchema>;
+
+/** Prompts are written after the anatomy check (Phase 3), so they are optional at Gate 1. */
+export const PePromptsSchema = z.object({
+  gemini: z
+    .array(
+      z.object({
+        stem: z.string().regex(PE_IMAGE_STEM_RE),
+        /** the full assembled prompt: master style + shot (+ edit instruction) + avoid line */
+        prompt: z.string().min(1),
+        /** shot description without the master/avoid lines (what the image shows) */
+        shot: z.string().optional(),
+        /** for -end images: the "change only this" instruction (an edit of editOf) */
+        editInstruction: z.string().optional(),
+        editOf: z.string().regex(PE_IMAGE_STEM_RE).optional(),
+        /** parts-sheet ids this image shows; the first is the orange part */
+        partIds: z.array(z.string()).default([]),
+      }),
+    )
+    .default([]),
+  vidu: z.array(z.object({ shot: z.number().int().min(1).max(PE_REEL.shotCount), prompt: z.string().min(1) })).default([]),
+  elevenlabs: z.string().optional(),
+});
+
+const PE_VIDU_SHOTS = { min: 3, max: 5 } as const;
+const PE_WORDS = { min: 115, max: 145 } as const;
+
+export const PeEpisodePlanSchema = z
+  .object({
+    episodeNumber: z.number().int().positive(),
+    machine: z.string().min(2),
+    oneIdea: z.string().min(5),
+    thingToFollow: z.enum(PE_THINGS_TO_FOLLOW),
+    hook: z.string().min(5),
+    /** full spoken script */
+    script: z.string().min(20),
+    wordCount: z.number().int().positive(),
+    estSeconds: z.number().positive(),
+    shots: z.array(PeShotSchema),
+    prompts: PePromptsSchema.optional(),
+    partsSheet: PePartsSheetSchema.optional(),
+    accuracyChecklist: z.array(z.string()).default([]),
+    simplifications: z.array(z.string()).default([]),
+    postCaption: z.string().min(1),
+    /** Line-by-line narration/picture sync suggestions shown at Gate 1. */
+    syncCheck: PeNarrationSyncSchema.optional(),
+  })
+  .superRefine((plan, ctx) => {
+    const issue = (message: string, p: (string | number)[] = []) => ctx.addIssue({ code: "custom", message, path: p });
+    const { shots } = plan;
+
+    if (shots.length !== PE_REEL.shotCount) {
+      issue(`exactly ${PE_REEL.shotCount} shots required, got ${shots.length}`, ["shots"]);
+    }
+    shots.forEach((s, i) => {
+      if (s.index !== i + 1) issue(`shot indexes must run 1..${PE_REEL.shotCount} in order (position ${i + 1} has index ${s.index})`, ["shots", i, "index"]);
+    });
+
+    const total = shots.reduce((a, s) => a + s.seconds, 0);
+    if (total < PE_REEL.minSeconds || total > PE_REEL.maxSeconds) {
+      issue(`total shot seconds must be ${PE_REEL.minSeconds}-${PE_REEL.maxSeconds}, got ${Math.round(total * 10) / 10}`, ["shots"]);
+    }
+    if (plan.wordCount < PE_WORDS.min || plan.wordCount > PE_WORDS.max) {
+      issue(`word count must be ${PE_WORDS.min}-${PE_WORDS.max}, got ${plan.wordCount}`, ["wordCount"]);
+    }
+
+    const viduShots = shots.filter((s) => s.kind === "vidu");
+    if (viduShots.length < PE_VIDU_SHOTS.min || viduShots.length > PE_VIDU_SHOTS.max) {
+      issue(`${PE_VIDU_SHOTS.min}-${PE_VIDU_SHOTS.max} shots must be kind "vidu", got ${viduShots.length}`, ["shots"]);
+    }
+
+    shots.forEach((s, i) => {
+      const at = (f: string) => ["shots", i, f];
+      if (s.kind === "vidu") {
+        if (!s.images.some((x) => x.endsWith("-start"))) issue(`vidu shot ${s.index} needs a -start image`, at("images"));
+        if (!s.images.some((x) => x.endsWith("-end"))) issue(`vidu shot ${s.index} needs an -end image`, at("images"));
+      }
+      if (s.kind === "hardcut" && s.images.length < 2) issue(`hardcut shot ${s.index} needs two images (a, b)`, at("images"));
+      if (s.kind !== "reverse") {
+        for (const stem of s.images) {
+          const m = PE_IMAGE_STEM_RE.exec(stem);
+          if (m && Number(m[1]) !== s.index) issue(`image ${stem} does not belong to shot ${s.index}`, at("images"));
+        }
+      }
+    });
+
+    if (shots.length === PE_REEL.shotCount) {
+      if (shots[0].section !== "hook") issue("shot 1 must be the hook section", ["shots", 0, "section"]);
+      if (shots[shots.length - 1].section !== "payoff") issue("the last shot must be the payoff section", ["shots", shots.length - 1, "section"]);
+      let prev = -1;
+      shots.forEach((s, i) => {
+        const rank = PE_SECTIONS.indexOf(s.section);
+        if (rank < prev) issue(`sections must run hook, intact, slice, follow, payoff (shot ${s.index} goes backwards)`, ["shots", i, "section"]);
+        prev = Math.max(prev, rank);
+      });
+      const last = shots[shots.length - 1];
+      if (!last.narration.includes(PE_CTA_LINE)) issue(`the last shot's narration must contain the CTA line: "${PE_CTA_LINE}"`, ["shots", shots.length - 1, "narration"]);
+    }
+
+    if (!plan.script.includes(PE_CTA_LINE)) issue("the script must contain the CTA line", ["script"]);
+
+    if (plan.prompts && plan.prompts.gemini.length > 0) {
+      const have = new Set(plan.prompts.gemini.map((p) => p.stem));
+      shots.forEach((s, i) => {
+        if (s.kind === "vidu" || s.kind === "hardcut") {
+          for (const stem of s.images) {
+            if (!have.has(stem)) issue(`image ${stem} (shot ${s.index}) has no Gemini prompt`, ["prompts", "gemini"]);
+          }
+        }
+        void i;
+      });
+    }
+  });
+export type PeEpisodePlan = z.infer<typeof PeEpisodePlanSchema>;
