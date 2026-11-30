@@ -120,6 +120,11 @@ export class GeminiTextProvider implements TextProvider {
       generationConfig.topP = req.params.top_p;
     }
 
+    // Opt-in search grounding (Pocket Engineer anatomy research). The Gemini API cannot combine the search tool
+    // with JSON mime mode, so the caller must ask for JSON in the prompt and parse the plain-text reply.
+    const searchGrounding = req.params?.search_grounding === true;
+    if (searchGrounding) generationConfig.responseMimeType = "text/plain";
+
     const userParts: Record<string, unknown>[] = [{ text: req.user }];
     if (req.inlineImages && req.inlineImages.length > 0) {
       for (const img of req.inlineImages) {
@@ -133,6 +138,7 @@ export class GeminiTextProvider implements TextProvider {
         : {}),
       contents: [{ role: "user", parts: userParts }],
       generationConfig,
+      ...(searchGrounding ? { tools: [{ google_search: {} }] } : {}),
     };
 
     const { result } = await withProviderRetry(
@@ -155,6 +161,16 @@ export class GeminiTextProvider implements TextProvider {
       throw new Error(`Gemini text response was empty (${result.candidates?.[0]?.finishReason ?? "unknown"})`);
     }
 
+    const sources = searchGrounding
+      ? [
+          ...new Set(
+            ((result.candidates?.[0] as { groundingMetadata?: { groundingChunks?: { web?: { uri?: string } }[] } } | undefined)
+              ?.groundingMetadata?.groundingChunks ?? [])
+              .map((c) => c.web?.uri)
+              .filter((u): u is string => Boolean(u)),
+          ),
+        ]
+      : undefined;
     const inputTokens = result.usageMetadata?.promptTokenCount ?? Math.ceil((req.system.length + req.user.length) / 4);
     const outputTokens = result.usageMetadata?.candidatesTokenCount ?? Math.ceil(text.length / 4);
     const totalTokens = result.usageMetadata?.totalTokenCount ?? inputTokens + outputTokens;
@@ -169,6 +185,7 @@ export class GeminiTextProvider implements TextProvider {
         inputTokens,
         outputTokens,
         latencyMs: Date.now() - t0,
+        ...(sources ? { sources } : {}),
       },
     };
   }
@@ -191,12 +208,12 @@ export class GeminiImageProvider implements ImageProvider {
 
   constructor(private readonly opts: GeminiClientOptions = {}) {}
 
-  private buildBody(parts: GeminiPart[], seed?: number, aspectRatio: string = "9:16"): Record<string, unknown> {
+  private buildBody(parts: GeminiPart[], seed?: number, aspectRatio: string = "9:16", imageSize?: string): Record<string, unknown> {
     return {
       contents: [{ role: "user", parts }],
       generationConfig: {
         responseModalities: ["TEXT", "IMAGE"],
-        imageConfig: { aspectRatio },
+        imageConfig: { aspectRatio, ...(imageSize ? { imageSize } : {}) },
         ...(seed !== undefined ? { seed } : {}),
       },
     };
@@ -208,6 +225,7 @@ export class GeminiImageProvider implements ImageProvider {
     outPath: string,
     seed?: number,
     externalSignal?: AbortSignal,
+    pe: { imageSize?: string; keepNativeSize?: boolean } = {},
   ): Promise<ImageResult> {
     const t0 = Date.now();
     const e = env();
@@ -223,10 +241,10 @@ export class GeminiImageProvider implements ImageProvider {
 
     const executeSingleAttempt = async (signal: AbortSignal): Promise<GeminiResponseJson> => {
       try {
-        return await callGeminiOnce(model, apiKey, this.buildBody(parts, seed, aspectRatio), signal, fetchFn);
+        return await callGeminiOnce(model, apiKey, this.buildBody(parts, seed, aspectRatio, pe.imageSize), signal, fetchFn);
       } catch (err) {
         if (seed !== undefined && isSeedUnsupportedError(err)) {
-          return callGeminiOnce(model, apiKey, this.buildBody(parts, undefined, aspectRatio), signal, fetchFn);
+          return callGeminiOnce(model, apiKey, this.buildBody(parts, undefined, aspectRatio, pe.imageSize), signal, fetchFn);
         }
         throw err;
       }
@@ -277,7 +295,11 @@ export class GeminiImageProvider implements ImageProvider {
       if (imageMime.toLowerCase() === "image/png") {
         try {
           const actual = await pngSize(rawPath);
-          alreadyExact = actual.width === targetSize.width && actual.height === targetSize.height;
+          if (pe.keepNativeSize) {
+            // Pocket Engineer: keep the native size so the real resolution ceiling stays visible.
+            targetSize = actual;
+            alreadyExact = true;
+          } else alreadyExact = actual.width === targetSize.width && actual.height === targetSize.height;
         } catch {
           alreadyExact = false;
         }
@@ -327,9 +349,17 @@ export class GeminiImageProvider implements ImageProvider {
     negativePrompt?: string;
     styleBibleSummary?: string;
     styleReferencePath?: string;
+    referencePaths?: string[];
+    imageSize?: string;
+    keepNativeSize?: boolean;
     signal?: AbortSignal;
   }): Promise<ImageResult> {
     const parts: GeminiPart[] = [];
+
+    for (const refPath of req.referencePaths ?? []) {
+      const bytes = await readFile(refPath);
+      parts.push({ inlineData: { mimeType: "image/png", data: bytes.toString("base64") } });
+    }
 
     if (req.styleReferencePath) {
       try {
@@ -343,6 +373,9 @@ export class GeminiImageProvider implements ImageProvider {
     }
 
     const sections = [
+      req.referencePaths?.length
+        ? "The attached image(s) are approved references for this episode: match the same machine, style, background and lighting."
+        : "",
       req.styleReferencePath
         ? "STYLE REFERENCE: Match the art style of the reference image exactly; do not copy its objects."
         : "",
@@ -360,6 +393,7 @@ export class GeminiImageProvider implements ImageProvider {
       req.outPath,
       req.seed,
       req.signal,
+      { imageSize: req.imageSize, keepNativeSize: req.keepNativeSize },
     );
   }
 
@@ -373,6 +407,9 @@ export class GeminiImageProvider implements ImageProvider {
     negativePrompt?: string;
     styleBibleSummary?: string;
     styleReferencePath?: string;
+    referencePaths?: string[];
+    imageSize?: string;
+    keepNativeSize?: boolean;
     signal?: AbortSignal;
   }): Promise<ImageResult> {
     const targetSize = req.size ?? { width: REEL.width, height: REEL.height };
@@ -402,6 +439,11 @@ export class GeminiImageProvider implements ImageProvider {
       });
     }
 
+    for (const refPath of req.referencePaths ?? []) {
+      const bytes = await readFile(refPath);
+      parts.push({ inlineData: { mimeType: "image/png", data: bytes.toString("base64") } });
+    }
+
     const instructions = [
       "Edit Image 1 (the immediately preceding keyframe).",
       "Keep the exact camera angle, framing, color palette, lighting, structural shell, and every existing object of Image 1 identical.",
@@ -418,6 +460,9 @@ export class GeminiImageProvider implements ImageProvider {
     ].filter(Boolean);
 
     parts.push({ text: instructions.join("\n") });
-    return this.runImageCall(parts, targetSize, req.outPath, req.seed, req.signal);
+    return this.runImageCall(parts, targetSize, req.outPath, req.seed, req.signal, {
+      imageSize: req.imageSize,
+      keepNativeSize: req.keepNativeSize,
+    });
   }
 }

@@ -14,6 +14,8 @@ export interface CallMeta {
   outputTokens?: number;
   estUsd?: number;
   voiceId?: string;
+  /** Search-grounding source URLs, when the call used grounding. */
+  sources?: string[];
 }
 
 export interface TextRequest {
@@ -55,6 +57,12 @@ export interface ImageProvider {
     negativePrompt?: string;
     styleBibleSummary?: string;
     styleReferencePath?: string;
+    /** Extra approved images attached as references (Pocket Engineer: shot 1, earlier wide shots). */
+    referencePaths?: string[];
+    /** Gemini imageConfig.imageSize, e.g. "2K". */
+    imageSize?: string;
+    /** Keep the provider's native output size instead of scaling/cropping to `size`. */
+    keepNativeSize?: boolean;
     signal?: AbortSignal;
   }): Promise<ImageResult>;
   /** Edit an existing image (keyframe chain: add exactly one object). Must keep dimensions. */
@@ -68,6 +76,12 @@ export interface ImageProvider {
     negativePrompt?: string;
     styleBibleSummary?: string;
     styleReferencePath?: string;
+    /** Extra approved images attached as references (Pocket Engineer: shot 1, earlier wide shots). */
+    referencePaths?: string[];
+    /** Gemini imageConfig.imageSize, e.g. "2K". */
+    imageSize?: string;
+    /** Keep the provider's native output size instead of scaling/cropping to `size`. */
+    keepNativeSize?: boolean;
     signal?: AbortSignal;
   }): Promise<ImageResult>;
 }
@@ -86,6 +100,8 @@ export interface VideoRequest {
   seconds: number;
   outPath: string;
   cameraMove?: string;
+  /** Pocket Engineer: requested output resolution; providers that support it honour it (default 1080p). */
+  resolution?: "720p" | "1080p";
   signal?: AbortSignal;
 }
 export type VideoJobStatus =

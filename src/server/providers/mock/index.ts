@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { runFfmpeg } from "@/server/ffmpeg";
 import type { Role } from "@/shared/roster";
+import { PE_MOCK_BATCH_PROPOSAL, PE_MOCK_SOCIAL, PE_MOCK_ART, PE_MOCK_IDEA, PE_MOCK_PLAN, PE_MOCK_SHEET, PE_MOCK_SYNC, PE_MOCK_VISION_CAPTIONS, PE_MOCK_VISION_CLIP, PE_MOCK_VISION_IMAGE, PE_MOCK_VISION_PAIR, PE_MOCK_VISION_PARTS } from "./peFixtures";
 import { BUILD_UP_TEXT_FIXTURES, TEST_BUILD_UP_TEXT_FIXTURES, TEXT_FIXTURES } from "./fixtures";
 import type {
   CallMeta,
@@ -49,6 +50,47 @@ export class MockTextProvider implements TextProvider {
   readonly name = "mock";
   async generate(req: TextRequest): Promise<TextResult> {
     const t0 = Date.now();
+    if (req.user.includes("PE_MODE: pocket-engineer")) {
+      const pe =
+        req.user.includes("PE_BATCH_PROPOSAL")
+          ? PE_MOCK_BATCH_PROPOSAL
+          : req.user.includes("PE_SOCIAL")
+          ? PE_MOCK_SOCIAL
+          : req.user.includes("PE_EXPORT_CAPTIONS")
+          ? PE_MOCK_VISION_CAPTIONS
+          : req.user.includes("PE_CLIP_REVIEW")
+          ? PE_MOCK_VISION_CLIP
+          : req.role === "artDirector"
+          ? req.user.includes("PE_ANATOMY")
+            ? PE_MOCK_SHEET
+            : req.user.includes("PE_ART_PLAN")
+              ? PE_MOCK_ART
+              : req.user.includes("PE_IMAGE_REVIEW_IMAGE")
+                ? PE_MOCK_VISION_IMAGE
+                : req.user.includes("PE_IMAGE_REVIEW_PAIR")
+                  ? PE_MOCK_VISION_PAIR
+                  : req.user.includes("PE_IMAGE_REVIEW_PARTS")
+                    ? PE_MOCK_VISION_PARTS
+                    : req.user.includes("PE_CLIP_REVIEW")
+                      ? PE_MOCK_VISION_CLIP
+                      : undefined
+          : req.role === "producer"
+          ? PE_MOCK_IDEA
+          : req.role === "scriptwriter" && req.user.includes("NARRATION_SYNC_CHECK")
+            ? PE_MOCK_SYNC
+            : req.role === "scriptwriter"
+              ? PE_MOCK_PLAN
+              : undefined;
+      if (pe !== undefined) {
+        let peText = JSON.stringify(pe, null, 2);
+        if (pe === PE_MOCK_ART) {
+          // the lint wants close-ups "inside the cut-open <machine>": use the machine this episode is about
+          const machine = /Machine: ([^\n]+?)\.\n/.exec(req.user)?.[1];
+          if (machine) peText = peText.replace(/Electric Kettle/g, machine);
+        }
+        return { text: peText, meta: meta("tokens", Math.ceil((req.system.length + req.user.length + peText.length) / 4), t0) };
+      }
+    }
     const isBuildUp =
       /build-up/i.test(req.user) ||
       /build-up/i.test(req.system) ||
@@ -150,6 +192,20 @@ export class MockImageProvider implements ImageProvider {
       `drawbox=x=${Math.round(w * 0.42)}:y=${cutawayY - 220}:w=${Math.round(w * 0.36)}:h=40:color=0xea580c:t=fill`, // orange roof
       ...placeBoxes, // Build-Up subtractive build: every part of the finished system, in Dan's regions
     ].join(",");
+    if (req.prompt.includes("Clean 3D cutaway illustration")) {
+      // Pocket Engineer still: slate-gray studio background, white "machine" block, one orange (#FF5A1F) part placed by prompt hash.
+      const hp = hashInt(req.prompt + String(req.seed ?? ""));
+      const mw = Math.round(w * 0.6);
+      const mh = Math.round(h * 0.4);
+      const ox = Math.round(w * 0.2 + (mw - w * 0.16) * ((hp % 100) / 100));
+      const oy = Math.round(h * 0.3 + (mh - h * 0.08) * (((hp >>> 8) % 100) / 100));
+      const peVf = [
+        `drawbox=x=${Math.round(w * 0.2)}:y=${Math.round(h * 0.3)}:w=${mw}:h=${mh}:color=0xf1f5f9:t=fill`,
+        `drawbox=x=${ox}:y=${oy}:w=${Math.round(w * 0.16)}:h=${Math.round(h * 0.08)}:color=0xff5a1f:t=fill`,
+      ].join(",");
+      await runFfmpeg(["-f", "lavfi", "-i", `color=c=0x475569:s=${w}x${h}`, "-vf", peVf, "-frames:v", "1", req.outPath]);
+      return { path: req.outPath, size: req.size, meta: meta("images", 1, t0) };
+    }
     await runFfmpeg(["-f", "lavfi", "-i", `color=c=0x38bdf8:s=${w}x${h}`, "-vf", vf, "-frames:v", "1", req.outPath]);
     return { path: req.outPath, size: req.size, meta: meta("images", 1, t0) };
   }
