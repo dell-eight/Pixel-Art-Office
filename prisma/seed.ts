@@ -5,6 +5,7 @@
  */
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
+import { PE_SKILL_NOTE, PE_SKILL_VERSION, PE_SKILLS } from "../src/shared/pocketEngineerSkills";
 import { ROSTER } from "../src/shared/roster";
 
 const prisma = new PrismaClient();
@@ -176,8 +177,8 @@ async function main() {
 
     await prisma.employee.upsert({
       where: { id: e.id },
-      update: { name: e.name, title: e.title, sortOrder: i, activeVersion: 1 },
-      create: { id: e.id, name: e.name, title: e.title, sortOrder: i, activeVersion: 1 },
+      update: { name: e.name, title: e.title, sortOrder: i, activeVersion: PE_SKILL_VERSION },
+      create: { id: e.id, name: e.name, title: e.title, sortOrder: i, activeVersion: PE_SKILL_VERSION },
     });
 
     await prisma.skillVersion.upsert({
@@ -192,6 +193,22 @@ async function main() {
         skillJson: JSON.stringify(skillObj),
         note: "seeded from docs/employee_skills.md blueprint",
       },
+    });
+
+    // v2 = Pocket Engineer playbook. v1 (above) is kept untouched so the skill editor can roll back to it.
+    const pe = PE_SKILLS[e.id];
+    if (!pe) throw new Error(`Missing Pocket Engineer playbook skill for role: ${e.id}`);
+    const peSkillJson = JSON.stringify({
+      prompt: pe.prompt,
+      provider: pe.provider,
+      model: pe.modelEnv ? `env:${pe.modelEnv}` : "local",
+      params: pe.params,
+      outputSchema: pe.outputSchema,
+    });
+    await prisma.skillVersion.upsert({
+      where: { employeeId_version: { employeeId: e.id, version: PE_SKILL_VERSION } },
+      update: { skillJson: peSkillJson, note: PE_SKILL_NOTE },
+      create: { employeeId: e.id, version: PE_SKILL_VERSION, skillJson: peSkillJson, note: PE_SKILL_NOTE },
     });
   }
 
@@ -244,6 +261,9 @@ async function main() {
       verified: true,
     },
   });
+
+  // Pocket Engineer monthly cap (PHP 5,000, subscriptions included). `update: {}` keeps a cap you already changed (the audit log stays intact).
+  await prisma.setting.upsert({ where: { key: "budget_cap_php" }, update: {}, create: { key: "budget_cap_php", valueJson: JSON.stringify(5000) } });
 
   await prisma.setting.upsert({
     where: { key: "seededAt" },
