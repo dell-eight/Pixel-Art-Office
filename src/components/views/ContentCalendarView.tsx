@@ -19,6 +19,8 @@ interface ScheduledPostItem {
   hashtags: string[];
   plannedPostTime?: string;
   state: string;
+  /** Pocket Engineer episode info (posting is manual in Meta Planner) */
+  pe?: { episodeNumber: number; machine: string; postedAt?: string; aiLabelReminder: string };
 }
 
 export function ContentCalendarView() {
@@ -41,6 +43,8 @@ export function ContentCalendarView() {
         await Promise.all(
           jobs.slice(0, 15).map(async (job) => {
             try {
+              const peRes = await fetch(`/api/jobs/${job.id}/pe/post`).catch(() => null);
+              const pe = peRes && peRes.ok ? (await peRes.json()).post : null;
               const socRes = await fetch(`/api/jobs/${job.id}/social`);
               if (socRes.ok) {
                 const socData = await socRes.json();
@@ -55,6 +59,7 @@ export function ContentCalendarView() {
                     hashtags: post.hashtags || [],
                     plannedPostTime: post.plannedPostTime ?? undefined,
                     state: job.state,
+                    ...(pe ? { pe: { episodeNumber: pe.episodeNumber, machine: pe.machine, postedAt: pe.postedAt, aiLabelReminder: pe.aiLabelReminder } } : {}),
                   });
                 }
               }
@@ -84,6 +89,13 @@ export function ContentCalendarView() {
 
     void loadCalendar();
   }, []);
+
+  const markPosted = async (jobId: string, posted: boolean) => {
+    const res = await fetch(`/api/jobs/${jobId}/pe/post`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "mark-posted", posted }) });
+    if (!res.ok) return;
+    const { post } = await res.json();
+    setScheduledPosts((prev) => prev.map((p) => (p.jobId === jobId && p.pe ? { ...p, pe: { ...p.pe, postedAt: post.postedAt } } : p)));
+  };
 
   const filteredPosts = scheduledPosts.filter(
     (p) => filterPlatform === "all" || p.platform === filterPlatform,
@@ -155,6 +167,12 @@ export function ContentCalendarView() {
                   </span>
                 </div>
 
+                {item.pe && (
+                  <div className="flex items-center justify-between text-[10px]" data-testid="pe-calendar-badge">
+                    <span className="text-primary font-bold">Episode {item.pe.episodeNumber} · {item.pe.machine}</span>
+                    <span className={item.pe.postedAt ? "text-secondary" : "text-tertiary"}>{item.pe.postedAt ? "POSTED" : "TO POST"}</span>
+                  </div>
+                )}
                 <div className="font-bold text-on-surface text-[12px] line-clamp-1">
                   {item.title || item.jobTitle}
                 </div>
@@ -180,11 +198,17 @@ export function ContentCalendarView() {
                           day: "numeric",
                           hour: "2-digit",
                           minute: "2-digit",
+                          timeZone: item.pe ? "Asia/Manila" : undefined,
                         })
-                      : "Unscheduled"}
+                      : "Unscheduled"}{item.pe && item.plannedPostTime ? " (Manila)" : ""}
                   </span>
                 </div>
 
+                {item.pe && item.platform === "facebook" && (
+                  <button type="button" onClick={() => void markPosted(item.jobId, !item.pe?.postedAt)} className="px-2 py-1 border border-[#272a3b] rounded text-[10px] hover:border-primary" data-testid="pe-mark-posted">
+                    {item.pe.postedAt ? "UNMARK" : "MARK POSTED"}
+                  </button>
+                )}
                 <a
                   href={`/api/jobs/${item.jobId}/export/zip`}
                   download
