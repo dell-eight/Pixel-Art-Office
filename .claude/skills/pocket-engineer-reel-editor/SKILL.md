@@ -1,6 +1,6 @@
 ---
 name: pocket-engineer-reel-editor
-description: Use when a Pocket Engineer episode has its voiceover, Gemini stills and Vidu clips and needs the final edit and export. Applies the house edit (cuts timed to the narration, word-by-word auto captions with orange keywords, part labels, hook title, soft transitions only at story beats, synthesized SFX ducked under the voice, NO music, NO grain, end card, progress bar), renders 1080x1920 at -15 LUFS and verifies it. Make the decisions below yourself; do not ask the user to re-specify them.
+description: Use when a Pocket Engineer episode has its voiceover, Gemini stills and Vidu clips and needs the final edit and export. Every episode must look and sound like Episode 2 (the series reference): cuts timed to the narration, word-by-word auto captions with orange keywords, part labels, hook title, soft transitions only at story beats, synthesized SFX ducked under the voice, NO music, NO grain, end card, progress bar. The look is locked in code and a style linter blocks deviations; renders 1080x1920 at -15 LUFS and verifies it. Make the decisions yourself; do not ask the user to re-specify them.
 ---
 
 # Pocket Engineer reel editor
@@ -8,6 +8,26 @@ description: Use when a Pocket Engineer episode has its voiceover, Gemini stills
 You finish the episode. The user already decided how a Pocket Engineer reel looks and sounds (below). **Apply these
 decisions without asking.** Ask only for things you cannot find: a missing file, or approval to publish
 (see `pocket-engineer-reel-publisher`).
+
+## Consistency contract: every episode must look and sound like Episode 2
+Episode 2 (Flush Toilet, posted 2026-11-30 as FINAL v5 "clean") is the **reference for the whole series**. The user wants
+every reel to feel like the same show. So:
+- **The look is locked in code, not in config.** Caption size and position, hook title sizes, label style and position, progress
+  bar, grade, sharpening, end card, 1080x1920 30 fps export: all constants in `scripts/render.mjs` (`LOOK`) and `scripts/lint.mjs`
+  (`STYLE`). Episodes only change *content* (shots, timings, words, labels, cues).
+- **`render.mjs` runs `lint.mjs` first and refuses configs that break the house style** (grain, music, a flashy or sixth
+  transition, crops above 1.2x, clip speed outside 0.8-1.75x, over-long hook lines, overlapping labels, no hook/end card).
+  WARN lines are judgement calls: fix them unless there is a reason. Never add `_allow` overrides yourself; only if the user
+  explicitly asks for that deviation, and then say so in your report.
+- **Proof the skill reproduces the reference:** the full pipeline run from `references/episode2.edit.json` matched the posted
+  video at SSIM 0.995 / PSNR 52 dB frame by frame, identical -15.0 LUFS / -1.5 dBFS, and an identical filter graph.
+- **Compare every new episode with the reference images** in `references/`: `episode2-reference-sheet.jpg` (whole reel,
+  one frame per 1.5 s), `episode2-ref-hook.jpg`, `episode2-ref-label-caption.jpg`, `episode2-ref-mechanism.jpg`,
+  `episode2-ref-endcard.jpg`. View them, then view the new episode's contact sheet, and check: same caption font/size/position,
+  same orange, same hook layout, same label pills, same end card, same pacing (about one cut every 4 s), same amount of
+  transition and effects. If anything reads differently, fix the cause rather than accepting it.
+- **What may differ per episode:** the machine, shot count and timings, hook words, label and keyword words, which SFX beats exist.
+  **What may not:** anything listed in the house decisions below.
 
 Inputs: the voiceover mp3, the stills, the Vidu clips, the plan's line-to-shot table and keyword captions
 (from `pocket-engineer-episode-planner`). Output: `Episode N - <machine> FINAL vX.mp4` in
@@ -65,14 +85,16 @@ Scripts are in `scripts/` next to this file. Run them with `node`. `<cfg>` is th
    How to build that draft and what breaks: `references/capcut-and-tooling-gotchas.md`.
 3. **Timings.** `node scripts/cuts.mjs <workDir>`, then fill `shots`, `labels`, `sfx`, `keywords`, `hook`, `endCard` in the config
    using the rules in `references/episode-config.md`. Decide them yourself from the plan and the word times.
+   Then `node scripts/lint.mjs <cfg>`: clean (or only judgement-call WARNs you have fixed or can justify) before moving on.
 4. **Sound.** `node scripts/audio.mjs <cfg>`, then `node scripts/mix.mjs <cfg> full`. Check balance:
    `node scripts/mix.mjs <cfg> voiceonly && node scripts/mix.mjs <cfg> bedonly && node scripts/measure.mjs <cfg>`.
    Lower any effect that is flagged crowded on a spoken phrase, re-mix.
 5. **Preview.** `node scripts/render.mjs <cfg> test` (about 30 s, first 12 s). Look at frames: hook title fits the width,
    captions clear of the subject, labels present, crop windows not cutting off lids or bases.
 6. **Render.** `node scripts/render.mjs <cfg> full` (run in the background, 3-5 min).
-7. **Verify.** `node scripts/verify.mjs <workDir>/<output> <workDir>/sheet.png` must print all PASS. Then open the contact sheet and
-   check the list below. Fix and re-render; do not hand over a file that fails.
+7. **Verify.** `node scripts/verify.mjs <workDir>/<output> <workDir>/sheet.png` must print all PASS. Then view the contact sheet
+   **next to `references/episode2-reference-sheet.jpg`** (consistency contract above) and check the list below. Fix and
+   re-render; do not hand over a file that fails or looks like a different show.
 8. **Deliver.** Copy to `Final Output` as `Episode N - <machine> FINAL vX.mp4`; keep older versions.
    Tell the user what was measured vs heard, and flag anything below.
 
@@ -93,5 +115,7 @@ this once per episode when quality comes up; do not try to fake it with heavier 
 ## Do not
 - Do not ask the user to choose music, grain, caption style, transitions or crops: those are decided here.
 - Do not add background music, film grain, a white-flash transition, or captions below y=1600.
+- Do not edit `LOOK` in `render.mjs` or `STYLE` in `lint.mjs` to make an episode pass. Fix the episode. Changing the series look is
+  a decision for the user; if they ask, update the constants, the reference images, and the contract text together.
 - Do not publish. Publishing is the separate `pocket-engineer-reel-publisher` skill and needs the user's go-ahead.
 - Do not claim you listened to or watched the whole video. Report measurements and the frames you checked.

@@ -4,15 +4,34 @@
 // Everything that varies per episode lives in the config (see references/episode-config.md).
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
+import { lintConfig, report } from "./lint.mjs";
 
 const cfg = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const mode = process.argv[3] || "full";
 process.chdir(cfg.workDir);
 
-const FPS = 30;
+// The look is FIXED to Episode 2 (the posted reference). These values are not config options:
+// changing any of them changes the series look and needs the user's explicit request.
+const LOOK = {
+  fps: 30,
+  captionY: 1600, // under the subject, still >= 10% clear of the bottom edge
+  captionSize: 112,
+  hookLine1Size: 52,
+  hookLine2Size: 150,
+  labelSize: 64,
+  labelY: 250,
+  progressBarY: 118,
+};
+const FPS = LOOK.fps;
 const audio = cfg.audio || "final_audio.wav";
 const totalSec = parseFloat(spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", audio], { encoding: "utf8" }).stdout);
 const TOTAL_F = Math.round(totalSec * FPS);
+
+// Style gate: refuse a config that breaks the house style (see scripts/lint.mjs).
+if (report(lintConfig(cfg, totalSec)) > 0) {
+  console.error("\nStyle lint failed: fix the config (do not override unless the user asked; see lint.mjs).");
+  process.exit(2);
+}
 const f = (s) => Math.round(s * FPS);
 const CLIP_SEC = cfg.clipSec || 5.125;
 
@@ -88,7 +107,7 @@ for (const s of caps) {
 words.sort((a, b) => a.s - b.s);
 const KEY = new Set((cfg.keywords || []).map((k) => k.toUpperCase()));
 const END = cfg.endCard ? cfg.endCard.start : totalSec + 1;
-const CAP_Y = cfg.captionY || 1600; // below the subject, still >= 10% clear of the bottom edge
+const CAP_Y = LOOK.captionY;
 const draws = [];
 words.forEach((w, i) => {
   const next = words[i + 1];
@@ -99,7 +118,7 @@ words.forEach((w, i) => {
   fs.writeFileSync(`w${i}.txt`, w.text);
   const col = KEY.has(w.text) ? "0xFF5A1F" : "white";
   draws.push(
-    `drawtext=fontfile=font.ttf:textfile=w${i}.txt:fontsize='112*(1+0.22*max(0,1-(t-${s.toFixed(3)})/0.10))':fontcolor=${col}:` +
+    `drawtext=fontfile=font.ttf:textfile=w${i}.txt:fontsize='${LOOK.captionSize}*(1+0.22*max(0,1-(t-${s.toFixed(3)})/0.10))':fontcolor=${col}:` +
       `borderw=10:bordercolor=black:shadowcolor=black@0.55:shadowx=0:shadowy=7:x=(w-text_w)/2:y=${CAP_Y}-text_h/2:enable='between(t,${s.toFixed(3)},${e.toFixed(3)})'`,
   );
 });
@@ -108,8 +127,8 @@ words.forEach((w, i) => {
 (cfg.labels || []).forEach(([t, s, d], i) => {
   fs.writeFileSync(`l${i}.txt`, t.toUpperCase());
   draws.push(
-    `drawtext=fontfile=font.ttf:textfile=l${i}.txt:fontsize=64:fontcolor=white:box=1:boxcolor=0xFF5A1F:boxborderw=26:` +
-      `x=(w-text_w)/2:y='250-34*max(0,1-(t-${s})/0.16)':enable='between(t,${s},${(s + d).toFixed(2)})'`,
+    `drawtext=fontfile=font.ttf:textfile=l${i}.txt:fontsize=${LOOK.labelSize}:fontcolor=white:box=1:boxcolor=0xFF5A1F:boxborderw=26:` +
+      `x=(w-text_w)/2:y='${LOOK.labelY}-34*max(0,1-(t-${s})/0.16)':enable='between(t,${s},${(s + d).toFixed(2)})'`,
   );
 });
 
@@ -119,8 +138,8 @@ if (cfg.hook) {
   fs.writeFileSync("h1.txt", cfg.hook.line1.toUpperCase());
   fs.writeFileSync("h2.txt", cfg.hook.line2.toUpperCase());
   draws.push(
-    `drawtext=fontfile=font.ttf:textfile=h1.txt:fontsize='${cfg.hook.line1Size || 52}*(1+0.08*max(0,1-(t-0.10)/0.12))':fontcolor=white:borderw=8:bordercolor=black:shadowcolor=black@0.5:shadowy=6:x=(w-text_w)/2:y=215:enable='between(t,0.10,${until})'`,
-    `drawtext=fontfile=font.ttf:textfile=h2.txt:fontsize='${cfg.hook.line2Size || 150}*(1+0.2*max(0,1-(t-0.30)/0.14))':fontcolor=0xFF5A1F:borderw=10:bordercolor=black:shadowcolor=black@0.5:shadowy=8:x=(w-text_w)/2:y=315:enable='between(t,0.30,${until})'`,
+    `drawtext=fontfile=font.ttf:textfile=h1.txt:fontsize='${LOOK.hookLine1Size}*(1+0.08*max(0,1-(t-0.10)/0.12))':fontcolor=white:borderw=8:bordercolor=black:shadowcolor=black@0.5:shadowy=6:x=(w-text_w)/2:y=215:enable='between(t,0.10,${until})'`,
+    `drawtext=fontfile=font.ttf:textfile=h2.txt:fontsize='${LOOK.hookLine2Size}*(1+0.2*max(0,1-(t-0.30)/0.14))':fontcolor=0xFF5A1F:borderw=10:bordercolor=black:shadowcolor=black@0.5:shadowy=8:x=(w-text_w)/2:y=315:enable='between(t,0.30,${until})'`,
   );
 }
 
@@ -168,7 +187,7 @@ const post =
   `unsharp=5:5:0.9:5:5:0,vignette=a=0.5,${grain}` +
   `${draws.join(",")},format=yuv420p[pre];\n` +
   `color=c=0xFF5A1F:s=1080x10:r=${FPS},format=yuv420p[bar];\n` + // thin progress bar, slides in over the runtime
-  `[pre][bar]overlay=x='-w+w*t/${totalSec.toFixed(3)}':y=118:eval=frame:shortest=1${cfg.endCard ? `:enable='lt(t,${cfg.endCard.start})'` : ""}[vout]`;
+  `[pre][bar]overlay=x='-w+w*t/${totalSec.toFixed(3)}':y=${LOOK.progressBarY}:eval=frame:shortest=1${cfg.endCard ? `:enable='lt(t,${cfg.endCard.start})'` : ""}[vout]`;
 
 fs.writeFileSync("graph.txt", [...chains, post].join(";\n"));
 

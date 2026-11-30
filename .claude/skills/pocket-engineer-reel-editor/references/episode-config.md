@@ -17,7 +17,8 @@ All relative file names resolve inside `workDir` (an ASCII-only folder, e.g. `C:
 | `clipSec` | Length of every Vidu clip (5.125 for a 5 s Q2-pro-fast render). Clips are speed-fitted to their shot. |
 | `transitions` | `{ "<boundary>": ["<xfade name>", frames] }`. Boundary `i` is between shot `i` and shot `i+1` (0-based). Blend is centred on the cut. Missing boundary = hard cut. |
 | `labels[]` | `[text, startSec, durSec]` orange part-name pills in the top safe area. |
-| `hook` | `{line1, line2, until}`: the title over the opening shot. `line1` white and small (about 25 chars max at size 52), `line2` orange and big. |
+| `hook` | `{line1, line2, until}`: the title over the opening shot. `line1` white and small (max 28 chars), `line2` orange and big (max 10 chars). Sizes are fixed in `render.mjs`; the linter enforces the lengths. |
+| `_allow` | Escape hatch for `lint.mjs` ERROR codes. **Only when the user explicitly asked for that deviation.** |
 | `endCard` | `{start, line1, pill, line3}`: the last ~2 s. Word captions stop at `start`. |
 | `flashes[]` | Times (s) of a short brightness pop on a hard-cut reveal. |
 | `sfx[]` | `[file, startSec, gainDb]` cues from the synthesized kit. |
