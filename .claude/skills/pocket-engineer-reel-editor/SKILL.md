@@ -32,6 +32,8 @@ every reel to feel like the same show. So:
 Inputs: the voiceover mp3, the stills, the Vidu clips, the plan's line-to-shot table and keyword captions
 (from `pocket-engineer-episode-planner`). Output: `Episode N - <machine> FINAL vX.mp4` in
 `C:\PocketEngineer_Outputs\Episode N <machine>\Final Output\`. Never overwrite an earlier export; bump the version.
+**Outputs never live inside the repo.** Every finished video, and any film made with the Lemo "Pocket Engineer Reel" style, is saved under
+`C:\PocketEngineer_Outputs` when it is done (the user's standing instruction). Do not leave final videos in `C:\Repo\Pixel-Art-Office`.
 
 ## House decisions (the "why" is the user's own feedback from Episode 2)
 
@@ -97,6 +99,8 @@ Scripts are in `scripts/` next to this file. Run them with `node`. `<cfg>` is th
    re-render; do not hand over a file that fails or looks like a different show.
 8. **Deliver.** Copy to `Final Output` as `Episode N - <machine> FINAL vX.mp4`; keep older versions.
    Tell the user what was measured vs heard, and flag anything below.
+9. **Log for posting.** Run the `pocket-engineer-sheet-logger` skill on the delivered file (writes `post.json`, copies the video
+   to Drive, adds a "Ready to post" row with the next 9:00 / 14:00 / 19:00 slot). Gemini posts from the sheet.
 
 ## Visual QA checklist (look at the contact sheet)
 - Hook title not clipped at the screen edges; first word caption appears on time.
