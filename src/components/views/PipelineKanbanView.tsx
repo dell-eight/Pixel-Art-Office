@@ -18,6 +18,7 @@ export interface KanbanJob {
   mode?: string;
   /** Pocket Engineer: "Ep N · machine" */
   episodeLabel?: string;
+  templateId?: string;
   gates?: GateDecisionItem[];
 }
 
@@ -185,7 +186,7 @@ export function PipelineKanbanView({
                       }`}
                     >
                       <div className="flex items-center justify-between text-label-xs font-mono text-outline mb-1">
-                        <span>#{job.id.slice(0, 6)}<span data-testid="job-mode-badge" className={`ml-1 px-1 rounded border font-bold uppercase ${job.mode === "build-up" || job.mode === "pocket-engineer" ? "border-primary text-primary" : "border-outline text-on-surface-variant"}`}>{job.mode === "pocket-engineer" ? "Pocket Eng." : job.mode === "build-up" ? "Build-Up" : "Standard"}</span></span>
+                        <span>#{job.id.slice(0, 6)}<span data-testid="job-mode-badge" className={`ml-1 px-1 rounded border font-bold uppercase ${job.mode === "build-up" || job.mode === "pocket-engineer" ? "border-primary text-primary" : "border-outline text-on-surface-variant"}`}>{job.mode === "pocket-engineer" ? "Pocket Eng." : job.mode === "build-up" ? "Build-Up" : "Standard"}</span><span data-testid="job-template-badge" className={`ml-1 px-1 rounded border font-bold uppercase text-[10px] ${job.templateId ? "border-secondary/60 text-secondary bg-secondary/10" : "border-outline text-on-surface-variant"}`}>{job.templateId ? `Template: ${job.templateId}` : "Procedural"}</span></span>
                         <span className="text-primary font-bold">₱{job.costEstPhp} est.</span>
                       </div>
 

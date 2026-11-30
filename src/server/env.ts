@@ -25,6 +25,7 @@ const EnvSchema = z.object({
   DATA_DIR: z.string().default("./data"),
   OUTPUT_DIR: optStr,
   MODELS_DIR: optStr,
+  TEMPLATES_DIR: optStr,
   FFMPEG_PATH: optStr,
   IMAGE_TIMEOUT_MS: z.coerce.number().int().positive().default(45000),
   TEXT_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
@@ -80,7 +81,7 @@ export function outputDir(): string {
   const dir = configured
     ? path.resolve(configured)
     : process.platform === "win32"
-      ? "C:\\Blender\\PixelArtOffice_Outputs"
+      ? "C:\\Pixel-Art-Office-Data\\outputs"
       : path.join(os.tmpdir(), "Pixel-Art-Office-Data", "outputs");
   fs.mkdirSync(dir, { recursive: true });
   return dir;
@@ -93,6 +94,15 @@ export function modelsDir(): string {
     : process.platform === "win32"
       ? "C:\\Pixel-Art-Office-Data\\models"
       : path.join(os.tmpdir(), "Pixel-Art-Office-Data", "models");
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+export function templatesDir(): string {
+  const configured = env().TEMPLATES_DIR;
+  const dir = configured
+    ? path.resolve(configured)
+    : path.join(modelsDir(), "templates");
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }

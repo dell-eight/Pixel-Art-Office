@@ -202,6 +202,8 @@ export async function appendTeamFeedbackLog(params: {
   review: FinalVideoReview;
   routed: CriticFeedbackByEmployee;
   logFilePath?: string;
+  mode?: string;
+  templateId?: string;
 }): Promise<void> {
   const targetFile = params.logFilePath || path.join(outputDir(), "team_feedback.jsonl");
   const lines: string[] = [];
@@ -216,6 +218,8 @@ export async function appendTeamFeedbackLog(params: {
           jobId: params.jobId,
           attempt: params.attempt,
           employee,
+          mode: params.mode ?? null,
+          templateId: params.templateId ?? null,
           timestamp: item.timestamp,
           category: item.category,
           severity: item.severity,
@@ -224,6 +228,22 @@ export async function appendTeamFeedbackLog(params: {
         }),
       );
     }
+  }
+
+  if (lines.length === 0) {
+    lines.push(
+      JSON.stringify({
+        createdAt: now,
+        jobId: params.jobId,
+        attempt: params.attempt,
+        employee: "critic",
+        mode: params.mode ?? null,
+        templateId: params.templateId ?? null,
+        verdict: params.review.verdict,
+        overallScore: params.review.overallScore,
+        summary: params.review.summary,
+      }),
+    );
   }
 
   if (lines.length > 0) {

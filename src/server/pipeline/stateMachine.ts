@@ -101,6 +101,13 @@ import {
   type FinalVideoReview,
   type RedoStartStage,
 } from "./finalVideoCritic";
+import {
+  matchTopicToTemplate,
+  calculateRetime,
+  type HeroTemplateManifest,
+} from "./templateRegistry";
+import { renderTemplateHeroVideo } from "./templateRenderer";
+import { templatesDir } from "@/server/env";
 import { OpenAiTextProvider } from "@/server/providers/openai";
 import { ensureHydroGlbAssets } from "./glbAssetGenerator";
 import type { ProviderRetryOptions } from "@/server/providers/retry";
@@ -469,15 +476,37 @@ export async function runStateMachinePipeline(
   const needAnimate = needArt || needVoice;
 
   // 1. BRIEFED -> Producer
+  let matchedTemplate: HeroTemplateManifest | null = null;
+  try {
+    matchedTemplate = await matchTopicToTemplate(brief.topic, { textProvider: text });
+  } catch (err) {
+    await rec.log?.("warn", "producer", `Template match check failed: ${err}`);
+  }
+
   if (needBrief) {
   const producerSkill = await loadSkill("producer");
   const producerCriticNote = formatEmployeeCriticFeedback("producer", feedbackByEmployee);
   const planRes = await executeStage<ProducerPlan>(
     "BRIEFED",
     "producer",
-    { brief, skillVersion: producerSkill.version, criticAttempt: producerCriticNote ? criticAttempt : 1, criticNote: producerCriticNote },
+    { brief, skillVersion: producerSkill.version, criticAttempt: producerCriticNote ? criticAttempt : 1, criticNote: producerCriticNote, isTemplate: Boolean(matchedTemplate) },
     async (runId) => {
       await rec.checkBudget?.(GEMINI_TEXT_CALL_EST_USD);
+      if (matchedTemplate) {
+        await rec.log?.(
+          "info",
+          "producer",
+          `[HERO TEMPLATE MATCHED] Matched template "${matchedTemplate.id}" for topic "${brief.topic}". Mode set to TEMPLATE. Skipping procedural kit-part scene building.`,
+        );
+        return {
+          workingTitle: brief.topic,
+          angle: "Physical hands-on 3D cutaway",
+          targetSeconds: Math.round(matchedTemplate.totalFrames / matchedTemplate.fps),
+          beatCount: matchedTemplate.beats.length,
+          mode: "TEMPLATE",
+          templateId: matchedTemplate.id,
+        };
+      }
       const isTestBuildUp = isBuildUp && Boolean(brief.targetSeconds && brief.targetSeconds < 45);
       const isHydroDam = isBuildUp && /\b(hydro|hydroelectric|dam|penstock)\b/i.test(brief.topic);
       const schemaHint = isBuildUp
@@ -529,6 +558,10 @@ export async function runStateMachinePipeline(
     },
   );
   plan = planRes.value;
+  if (matchedTemplate) {
+    plan.mode = "TEMPLATE";
+    plan.templateId = matchedTemplate.id;
+  }
   if (!planRes.cached) {
     await handoff("producer", "scriptwriter", "Brief ready → Scriptwriter");
   }
@@ -575,17 +608,36 @@ STRICT 1:1 VISUAL-TO-SCRIPT LOCK:
 
   const scriptRes = await executeStage<Script>("SCRIPTING", "scriptwriter", scriptInput, async (runId) => {
     await rec.checkBudget?.(GEMINI_TEXT_CALL_EST_USD);
+    const isTemplateMode = plan.mode === "TEMPLATE" && Boolean(matchedTemplate);
     const isTestBuildUp = isBuildUp && Boolean(brief.targetSeconds && brief.targetSeconds < 45);
     const isHydroDam = isBuildUp && /\b(hydro|hydroelectric|dam|penstock)\b/i.test(plan.workingTitle + " " + (plan.angle || "") + " " + brief.topic);
-    const schemaHint = isBuildUp
-      ? isTestBuildUp
+    let schemaHint = "";
+    if (isTemplateMode && matchedTemplate) {
+      const templateBeatsList = matchedTemplate.beats
+        .map((b, i) => {
+          const dur = ((b.end - b.start + 1) / matchedTemplate.fps).toFixed(1);
+          const maxW = Math.round(Number(dur) * 2.3);
+          return `[Beat ${i + 1}] Marker: ${b.id}, Camera: ${b.camera}, Duration: ${dur}s (max ~${maxW} words). Purpose: ${b.purpose}`;
+        })
+        .join("\n");
+      schemaHint = `Return JSON matching: {"title": string, "hook": string, "socialCaption": string (optional), "pinnedComment": string (optional), "beats": [{"index": integer, "you_do": string, "problem": string, "so_you_add": string, "narration": string, "seconds": number}]}.
+Pocket Engineer HERO TEMPLATE MODE:
+The 3D cutaway animation is pre-built with exactly ${matchedTemplate.beats.length} beats matching the timeline markers.
+You MUST output exactly ${matchedTemplate.beats.length} beats matching each beat's purpose and duration.
+Write punchy, conversational spoken narration for each beat.
+Spoken speed must fit each beat's duration (~2.3 words/sec max):
+${templateBeatsList}`;
+    } else if (isBuildUp) {
+      schemaHint = isTestBuildUp
         ? isHydroDam
           ? 'Return JSON matching: {"title": string, "hook": string, "socialCaption": string (optional), "pinnedComment": string (optional), "beats": [{"index": integer, "you_do": string, "problem": string, "so_you_add": string, "narration": string, "seconds": number (6..8), "sfxTag": string}]}. Pocket Engineer 4-beat Hydro Dam test mode: Exactly 4 beats (25-30s total). Follow the strict domino-chain formula across 4 parts: [1] Curved concrete dam wall & rising reservoir ("This is a dam.") -> [2] Steep cutaway penstock pressure tunnel ("This is the penstock.") -> [3] Spinning hydro turbine runner ("This is the hydro turbine.") -> [4] Copper generator, transmission line & energized home ("This is the generator."). Active present-tense conversational narration with contractions (14 to 20 words per beat, 6 to 7.5 seconds each), zero hype words. Explicitly name the 3D part in each beat.'
           : 'Return JSON matching: {"title": string, "hook": string, "socialCaption": string (optional), "pinnedComment": string (optional), "beats": [{"index": integer, "you_do": string, "problem": string, "so_you_add": string, "narration": string, "seconds": number (5..8), "sfxTag": string}]}. Pocket Engineer 4-beat mode: Exactly 4 beats (25-30s total). Follow the strict domino-chain formula (everyday curiosity hook -> part 1 -> part 2 -> satisfying payoff). Active present-tense conversational narration with contractions (14 to 20 words per beat, 6 to 7 seconds each), zero hype words. Explicitly name the 3D part in each beat.'
         : isHydroDam
           ? 'Return JSON matching: {"title": string, "hook": string, "socialCaption": string (optional), "pinnedComment": string (optional), "beats": [{"index": integer, "you_do": string, "problem": string, "so_you_add": string, "narration": string, "seconds": number (7..9), "sfxTag": string}]}. Build-Up Hydro Dam mode: Exactly 8 beats (~66s total). Follow the strict domino-chain formula across the 8 parts: [1] Dam wall & rising reservoir ("This is a dam.") -> [2] Steel trash rack & intake gate ("This is a trash rack.") -> [3] Penstock pressure tunnel ("This is the penstock.") -> [4] Hydro turbine runner ("This is the hydro turbine.") -> [5] Flared draft tube & tailrace chute ("This is the draft tube.") -> [6] Copper coil generator ("This is the generator.") -> [7] Step-up transformer & transmission pylon ("This is the step-up transformer.") -> [8] Overflow spillway & energized home ("This is the spillway."). Active present-tense conversational narration with contractions (16 to 22 words per beat, 7 to 9 seconds each), zero hype words.'
-          : 'Return JSON matching: {"title": string, "hook": string, "socialCaption": string (optional), "pinnedComment": string (optional), "beats": [{"index": integer, "you_do": string, "problem": string, "so_you_add": string, "narration": string, "seconds": number (6..10), "sfxTag": string}]}. Build-Up production mode: Exactly 8 to 10 beats (60-80s total). Follow the strict domino-chain formula: [problem from previous step] -> [add one specific part] -> ["This is a ___."] -> [immediate next problem]. Active present-tense conversational narration with contractions (16 to 24 words per beat, 7 to 9 seconds each), zero hype words. Explicitly name the 3D part in each beat.'
-      : 'Return JSON matching: {"title": string, "hook": string, "socialCaption": string (optional), "pinnedComment": string (optional), "beats": [{"index": integer, "you_do": string, "problem": string, "so_you_add": string, "narration": string, "seconds": number (4..8)}]}. Sum of beat seconds must be between 20 and 35.';
+          : 'Return JSON matching: {"title": string, "hook": string, "socialCaption": string (optional), "pinnedComment": string (optional), "beats": [{"index": integer, "you_do": string, "problem": string, "so_you_add": string, "narration": string, "seconds": number (6..10), "sfxTag": string}]}. Build-Up production mode: Exactly 8 to 10 beats (60-80s total). Follow the strict domino-chain formula: [problem from previous step] -> [add one specific part] -> ["This is a ___."] -> [immediate next problem]. Active present-tense conversational narration with contractions (16 to 24 words per beat, 7 to 9 seconds each), zero hype words. Explicitly name the 3D part in each beat.';
+    } else {
+      schemaHint = 'Return JSON matching: {"title": string, "hook": string, "socialCaption": string (optional), "pinnedComment": string (optional), "beats": [{"index": integer, "you_do": string, "problem": string, "so_you_add": string, "narration": string, "seconds": number (4..8)}]}. Sum of beat seconds must be between 20 and 35.';
+    }
     const baseScriptPrompt = effectiveScriptRev?.comment
       ? `${schemaHint}\nPlan: ${JSON.stringify(plan)}\n\nHuman reviewer requested changes:\n${effectiveScriptRev.comment}`
       : `${schemaHint}\nPlan: ${JSON.stringify(plan)}`;
@@ -608,7 +660,78 @@ STRICT 1:1 VISUAL-TO-SCRIPT LOCK:
       ScriptSchema,
       { maxAttempts: 3, initialDelayMs: 200 },
     );
-    if (isBuildUp) {
+    if (isTemplateMode && matchedTemplate) {
+      if (res.value.beats.length !== matchedTemplate.beats.length) {
+        while (res.value.beats.length < matchedTemplate.beats.length) {
+          const idx = res.value.beats.length;
+          const tb = matchedTemplate.beats[idx];
+          const sec = (tb.end - tb.start + 1) / matchedTemplate.fps;
+          res.value.beats.push({
+            index: idx + 1,
+            you_do: "Observe the mechanism",
+            problem: "Water completes the cycle",
+            so_you_add: tb.purpose,
+            narration: tb.purpose,
+            seconds: Math.round(sec * 10) / 10,
+          });
+        }
+        res.value.beats = res.value.beats.slice(0, matchedTemplate.beats.length);
+      }
+      const overLimitBeats: Array<{ index: number; maxWords: number; currentWords: number; narration: string }> = [];
+      for (let i = 0; i < matchedTemplate.beats.length; i++) {
+        const tb = matchedTemplate.beats[i];
+        const sec = (tb.end - tb.start + 1) / matchedTemplate.fps;
+        res.value.beats[i].seconds = Math.round(sec * 10) / 10;
+        const words = res.value.beats[i].narration.trim().split(/\s+/);
+        const maxWords = Math.max(5, Math.round(sec * 2.3 * 1.3));
+        if (words.length > maxWords) {
+          overLimitBeats.push({
+            index: i + 1,
+            maxWords,
+            currentWords: words.length,
+            narration: res.value.beats[i].narration,
+          });
+        }
+      }
+      if (overLimitBeats.length > 0) {
+        await rec.log?.(
+          "warn",
+          "scriptwriter",
+          `[HERO TEMPLATE] ${overLimitBeats.length} beat(s) exceed 1.3x retime word ceiling; asking scriptwriter to trim.`,
+        );
+        try {
+          const trimPrompt = `Trim ONLY the following beats so each narration is a complete, natural spoken sentence within its maxWords limit (for a 0.8x-1.3x video retime). Return the full ScriptSchema JSON with all ${res.value.beats.length} beats.\n\nBeats to trim:\n${overLimitBeats
+            .map((b) => `- Beat ${b.index}: currently ${b.currentWords} words, MUST be <= ${b.maxWords} words. Current: "${b.narration}"`)
+            .join("\n")}\n\nFull current script JSON:\n${JSON.stringify(res.value)}`;
+          const trimmedRes = await generateValidatedJson(
+            text,
+            {
+              role: "scriptwriter",
+              system: systemPrompt,
+              user: trimPrompt,
+              params: scriptSkill.params,
+            },
+            ScriptSchema,
+            { maxAttempts: 2, initialDelayMs: 200 },
+          );
+          if (trimmedRes.value.beats.length === matchedTemplate.beats.length) {
+            res.value = trimmedRes.value;
+          }
+        } catch (trimErr) {
+          await rec.log?.("warn", "scriptwriter", `[HERO TEMPLATE] Trim retry failed (${trimErr}); falling back to hard word cap.`);
+        }
+        for (let i = 0; i < matchedTemplate.beats.length; i++) {
+          const tb = matchedTemplate.beats[i];
+          const sec = (tb.end - tb.start + 1) / matchedTemplate.fps;
+          res.value.beats[i].seconds = Math.round(sec * 10) / 10;
+          const words = res.value.beats[i].narration.trim().split(/\s+/);
+          const maxWords = Math.max(5, Math.round(sec * 2.3 * 1.3));
+          if (words.length > maxWords) {
+            res.value.beats[i].narration = words.slice(0, maxWords).join(" ");
+          }
+        }
+      }
+    } else if (isBuildUp) {
       const minBeats = isTestBuildUp ? 4 : 8;
       const maxBeats = isTestBuildUp ? 6 : 12;
       const minSec = isTestBuildUp ? 18 : 55;
@@ -717,6 +840,32 @@ STRICT 1:1 VISUAL-TO-SCRIPT LOCK:
   }
   const artBranchPromise = needArt ? (async () => {
     const artRes = await executeStage<ArtPlan>("ART_PLANNING", "artDirector", artInput, async (runId) => {
+      if (plan.mode === "TEMPLATE" && matchedTemplate) {
+        await rec.recordCost?.({ stageRunId: runId, provider: "blender", model: `hero-template-${matchedTemplate.id}`, units: 1, unit: "plan", estUsd: 0, actualUsd: 0 });
+        await rec.log?.("info", "artDirector", `[HERO TEMPLATE] Mode TEMPLATE active (${matchedTemplate.id}): skipping procedural kit-part scene building.`);
+        return {
+          style: "Pocket Engineer Hero Template",
+          styleBible: {
+            palette: [
+              { name: "Brand Orange", hex: "#F26A2E" },
+              { name: "Navy Dark Accent", hex: "#1B2A3A" },
+              { name: "Steel Blue-Gray", hex: "#7F95A3" },
+              { name: "Porcelain White", hex: "#F8F8F5" },
+              { name: "Water Cyan", hex: "#2EC4F0" },
+            ],
+            lighting: "Clean workshop diorama lighting with warm key and cool fill",
+            camera: "Hero 6-beat camera rig with dynamic push-in and section close-ups",
+            propsAndCharacters: matchedTemplate.animatedObjects,
+            negativePrompt: "low quality, procedural blocks, glitch",
+          },
+          edits: matchedTemplate.beats.map((b, i) => ({
+            index: i + 1,
+            title: b.id,
+            description: b.purpose,
+          })),
+        };
+      }
+
       if (isBlenderCartoony) {
         await rec.recordCost?.({ stageRunId: runId, provider: "blender", model: "scene-director-deferred", units: 1, unit: "plan", estUsd: 0, actualUsd: 0 });
         return {
@@ -1016,6 +1165,62 @@ Return JSON only matching the schema.`
         }
         await rec.stageProgress?.("ILLUSTRATING", "illustrator", 100, `Cartoony 2.5D 2K keyframes ready (${cartoonyKfResult.keyframePaths.length} frames)`);
         return cartoonyKfResult.keyframePaths;
+      }
+
+      if (plan.mode === "TEMPLATE" && matchedTemplate) {
+        await rec.log?.("info", "illustrator", `[HERO TEMPLATE] Loading keyframes from template preview assets (${matchedTemplate.id}).`);
+        const tDir = matchedTemplate.templateDir || templatesDir();
+        const previewMp4 = matchedTemplate.previewVideo ? path.join(tDir, matchedTemplate.previewVideo) : "";
+        const previewStrip = matchedTemplate.previewStrip ? path.join(tDir, matchedTemplate.previewStrip) : "";
+        const previewGridPath = path.join(jobDir, "preview_grid.jpg");
+
+        if (previewStrip && existsSync(previewStrip)) {
+          await copyFile(previewStrip, previewGridPath).catch(() => {});
+        }
+
+        const kfs: string[] = [];
+        for (let i = 0; i < expectedPaths.length; i++) {
+          const kp = expectedPaths[i];
+          await mkdir(path.dirname(kp), { recursive: true });
+          const b = matchedTemplate.beats[i] ?? matchedTemplate.beats[matchedTemplate.beats.length - 1];
+          const midFrame = Math.round((b.start + b.end) / 2);
+          const midSec = midFrame / matchedTemplate.fps;
+
+          if (previewMp4 && existsSync(previewMp4)) {
+            await runFfmpeg([
+              "-ss", String(midSec),
+              "-i", previewMp4,
+              "-vframes", "1",
+              "-q:v", "2",
+              "-y", kp,
+            ]).catch(() => {});
+          }
+
+          if (!existsSync(kp) && previewStrip && existsSync(previewStrip)) {
+            await copyFile(previewStrip, kp).catch(() => {});
+          }
+
+          await rec.artifact("keyframe", kp, "image/png", {
+            index: i,
+            provider: "blender",
+            model: "hero-template",
+            seed,
+            cached: false,
+            costEstUsd: 0,
+            costActualUsd: 0,
+          });
+          kfs.push(kp);
+        }
+
+        if (existsSync(previewGridPath)) {
+          await rec.artifact("preview_grid", previewGridPath, "image/jpeg", {
+            templateId: matchedTemplate.id,
+            visionPassed: true,
+          });
+        }
+
+        await rec.stageProgress?.("ILLUSTRATING", "illustrator", 100, `Hero template keyframes ready (${kfs.length} frames)`);
+        return kfs;
       }
 
       if (isBlenderCartoony) {
@@ -1694,6 +1899,85 @@ Return JSON only matching the schema.`
       return generatedClips;
     }
 
+    if (plan.mode === "TEMPLATE" && matchedTemplate) {
+      await rec.setState?.("TEMPLATE_RENDER");
+      await rec.log?.("info", "animator", `[TEMPLATE_RENDER] Retiming and rendering hero template ${matchedTemplate.id}`);
+      const blenderOutVideo = path.join(dirs.video, "template_raw.mp4");
+      const beatDurationsSec = script.beats.map((b) => {
+        const take = voiceTakes.find((v) => v.beat === b.index);
+        return take && take.durationSec > 0 ? take.durationSec : b.seconds;
+      });
+
+      const retimePlan = calculateRetime(matchedTemplate.beats, beatDurationsSec, matchedTemplate.fps, {
+        minScale: 0.8,
+        maxScale: 1.3,
+      });
+
+      for (const b of retimePlan.beats) {
+        await rec.log?.("info", "animator", `[RETIME] Beat ${b.beatIndex + 1} (${b.id}): orig ${b.originalDurationSec}s -> target ${b.targetDurationSec}s (scale ${b.scaleFactor}x, frames ${b.newStart}..${b.newEnd})${b.clamped ? " [CLAMPED]" : ""}`);
+      }
+
+      const templateBlendPath = path.join(matchedTemplate.templateDir || templatesDir(), matchedTemplate.blendFile);
+      await rec.stageProgress?.("ANIMATING", "animator", 25, "Rendering full 1080x1920 @ 30fps hero template animation...");
+      const renderRes = await renderTemplateHeroVideo({
+        template: matchedTemplate,
+        blendPath: templateBlendPath,
+        retimePlan,
+        outVideoPath: blenderOutVideo,
+        jobDir,
+        fps: matchedTemplate.fps,
+        samples: 8,
+        rec,
+        stageRunId: runId,
+      });
+
+      await rec.recordCost?.({
+        stageRunId: runId,
+        provider: "blender",
+        model: "hero-template-eevee",
+        units: renderRes.totalFrames,
+        unit: "frames",
+        estUsd: 0,
+        actualUsd: 0,
+      });
+
+      await rec.log?.(
+        "info",
+        "animator",
+        `Hero template cutaway rendered ${renderRes.totalFrames} frames in ${renderRes.renderTimeSec.toFixed(1)}s`,
+      );
+
+      const rawVideoProbe = await runFfprobe(renderRes.videoPath).catch(() => ({ durationSec: 0 }));
+      let shotStartSec = 0;
+      for (let i = 0; i < shotPlan.shots.length; i++) {
+        const shot = shotPlan.shots[i];
+        const cp = path.join(dirs.clips, `shot${shot.index}.mp4`);
+        const isLastShot = i === shotPlan.shots.length - 1;
+        const dur = isLastShot && rawVideoProbe.durationSec > shotStartSec
+          ? Math.max(shot.durationSec, Math.round((rawVideoProbe.durationSec - shotStartSec) * 100) / 100)
+          : shot.durationSec;
+        await runFfmpeg([
+          "-ss", String(shotStartSec),
+          "-i", renderRes.videoPath,
+          "-t", String(dur),
+          "-c:v", "libx264",
+          "-preset", "veryfast",
+          "-pix_fmt", "yuv420p",
+          "-an",
+          "-y", cp,
+        ]);
+        await rec.artifact("clip", cp, "video/mp4", {
+          beat: shot.beatIndex,
+          index: shot.index,
+          seconds: dur,
+          costUsd: 0,
+        });
+        generatedClips.push(cp);
+        shotStartSec += dur;
+      }
+      return generatedClips;
+    }
+
     if (isBlenderCartoony) {
       await rec.log?.("info", "animator", "AI-Guided Blender 3D Cutaway: rendering 1080x1920 @ 30fps EEVEE animation synced to voiceover");
       const scenePyPath = path.join(jobDir, "scene.py");
@@ -2271,10 +2555,16 @@ Return JSON only matching the schema.`
       await copyFile(path.join(jobDir, "video_review.md"), attemptReviewMdPath).catch(() => {});
     }
 
+    const isTemplateMode = plan.mode === "TEMPLATE";
     const gatePassed = criticReview.verdict === "SKIPPED" ? true : passesFinalVideoCriticGate(criticReview);
-    const kitGapReason = gatePassed ? null : detectCriticKitGap(criticReview);
+    const kitGapReason = isTemplateMode || gatePassed ? null : detectCriticKitGap(criticReview);
     const routed = routeCriticIssuesToEmployees(criticReview);
-    const nextRedoStage = gatePassed || kitGapReason ? undefined : determineRedoStartStage(routed);
+    let nextRedoStage = gatePassed || kitGapReason ? undefined : determineRedoStartStage(routed);
+
+    // In TEMPLATE mode the redo may only change narration, captions, and timing, never the 3D geometry.
+    if (isTemplateMode && nextRedoStage && (nextRedoStage === "ILLUSTRATING" || nextRedoStage === "BRIEFED")) {
+      nextRedoStage = "SCRIPTING";
+    }
 
     await appendTeamFeedbackLog({
       jobId: path.basename(jobDir),
@@ -2282,6 +2572,8 @@ Return JSON only matching the schema.`
       review: criticReview,
       routed,
       logFilePath: options.teamFeedbackLogPath,
+      mode: isTemplateMode ? "TEMPLATE" : "PROCEDURAL",
+      templateId: isTemplateMode ? plan.templateId : undefined,
     }).catch(() => {});
 
     const spendPhp = totalReelSpendUsd * fxUsdPhp;
@@ -2321,7 +2613,12 @@ Return JSON only matching the schema.`
     if (stopReason) {
       await writeFile(
         path.join(jobDir, "critic_stop_reason.json"),
-        JSON.stringify({ stopReason, detail: stopDetail }, null, 2),
+        JSON.stringify({
+          stopReason,
+          detail: stopDetail,
+          mode: isTemplateMode ? "TEMPLATE" : "PROCEDURAL",
+          templateId: isTemplateMode ? plan.templateId : undefined,
+        }, null, 2),
         "utf-8",
       ).catch(() => {});
     }
@@ -2367,7 +2664,11 @@ Return JSON only matching the schema.`
     }
 
     feedbackByEmployee = routed;
-    redoFromStage = nextRedoStage ?? "ILLUSTRATING";
+    if (isTemplateMode && (nextRedoStage === "ILLUSTRATING" || !nextRedoStage)) {
+      redoFromStage = "SCRIPTING";
+    } else {
+      redoFromStage = nextRedoStage ?? "ILLUSTRATING";
+    }
     criticAttempt += 1;
     await rec.log(
       "warn",

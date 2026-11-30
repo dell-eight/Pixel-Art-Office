@@ -53,6 +53,8 @@ export const ProducerPlanSchema = z.object({
   angle: z.string(),
   targetSeconds: z.number().min(REEL.minSeconds).max(BUILD_UP_REEL.maxSeconds),
   beatCount: z.number().int().min(3).max(BUILD_UP_REEL.maxBeats),
+  mode: z.string().optional(),
+  templateId: z.string().optional(),
 });
 export type ProducerPlan = z.infer<typeof ProducerPlanSchema>;
 

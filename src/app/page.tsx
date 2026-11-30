@@ -28,6 +28,7 @@ import {
 import { PipelineKanbanView, type KanbanJob } from "@/components/views/PipelineKanbanView";
 import { NewWeekModal } from "@/components/layout/NewWeekModal";
 import { peEpisodeLabel } from "@/shared/peLabel";
+import { TemplatesView } from "@/components/views/TemplatesView";
 import { ContentCalendarView } from "@/components/views/ContentCalendarView";
 import { SettingsView } from "@/components/views/SettingsView";
 import { StaffRosterView, type StaffMember } from "@/components/views/StaffRosterView";
@@ -388,6 +389,17 @@ export default function AppStudio() {
           );
           const php = Math.round(usd * (budgetData.fxUsdPhp || 58) * 100) / 100;
           const thumbId = arts.thumbnailId ?? arts.keyframes.at(-1)?.id;
+          let templateId: string | undefined;
+          try {
+            const b = JSON.parse(j.briefJson);
+            if (b.templateId) templateId = b.templateId;
+            else if (b.topic && (b.topic.toLowerCase().includes("toilet") || b.topic.toLowerCase().includes("siphon"))) {
+              templateId = "toilet_siphon_hero";
+            }
+          } catch {}
+          if (!templateId && (j.title.toLowerCase().includes("toilet") || j.title.toLowerCase().includes("siphon"))) {
+            templateId = "toilet_siphon_hero";
+          }
           return {
             id: j.id,
             title: j.title,
@@ -399,6 +411,7 @@ export default function AppStudio() {
             createdAt: j.createdAt,
             mode: j.mode ?? "standard",
             episodeLabel: peEpisodeLabel(j.briefJson) ?? undefined,
+            templateId,
             gates: j.gates,
           };
         });
@@ -1266,6 +1279,10 @@ export default function AppStudio() {
             onRetryStage={handleRetryStage}
             onOpenNewReelModal={() => setIsNewReelOpen(true)}
           />
+        )}
+
+        {activeTab === "templates" && (
+          <TemplatesView />
         )}
 
         {activeTab === "content-calendar" && (

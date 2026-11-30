@@ -21,6 +21,8 @@ export function EveQcInspector({
     jobState?: string;
     stopReason?: string | null;
     stopDetail?: string | null;
+    mode?: string | null;
+    templateId?: string | null;
     attempts: {
       attempt: number;
       overallScore: number;
@@ -155,6 +157,22 @@ export function EveQcInspector({
           {qc?.mediaSpecs.durationSec !== undefined && (
             <span>Duration: {qc.mediaSpecs.durationSec.toFixed(1)}s</span>
           )}
+        </div>
+
+        <div className="flex items-center justify-between text-[11px] pt-1 border-t border-[#272a3b]/60">
+          <span className="text-on-surface-variant">Pipeline 3D Mode:</span>
+          <span
+            data-testid="qc-pipeline-mode"
+            className={`font-bold px-1.5 py-0.5 rounded border uppercase text-[10px] ${
+              criticData?.mode === "TEMPLATE" || criticData?.templateId
+                ? "bg-secondary-container/20 text-secondary border-secondary/40"
+                : "bg-surface-container text-on-surface-variant border-[#272a3b]"
+            }`}
+          >
+            {criticData?.mode === "TEMPLATE" || criticData?.templateId
+              ? `Template: ${criticData?.templateId || "toilet_siphon_hero"}`
+              : "Procedural"}
+          </span>
         </div>
 
         {error && (
