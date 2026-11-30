@@ -12,7 +12,7 @@ The studio now makes the **Pocket Engineer** series: one everyday machine per ep
 
 `Plan (Pip, Sam) → Gate 1 → Anatomy and prompts (Dan) → Stills (Mia) → Gate 2 → Hero clips (Kai) → Clip review → Voice (Vox) → Edit kit (Eve) → drop your CapCut export → Export check → Gate 3 → Post pack (Sol)`
 
-- Outputs go to `PE_OUTPUT_ROOT\Episode N <machine>\` (images, animated clips, audio, export, edit sheet, checklist, post text, zip).
+- Outputs go to `PE_OUTPUT_ROOT\Episode N — <machine>\`: `images`, `animated clips`, `voiceover`, `Final Output` (your CapCut export), plus the edit sheet, checklist, post text and zip.
 - **New week** (in the New Reel dialog) proposes 10 machines, you pick 7, and each step of the week is one batch action.
 - Budget: PHP 5,000 a month including subscriptions; Vidu is tracked in credits.
 - The older Standard and Build-Up modes are still there under "Legacy modes". See `docs/ARCHITECTURE.md` (section 0) and `CHANGELOG.md` (2.0.0).

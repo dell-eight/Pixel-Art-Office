@@ -120,7 +120,7 @@ describe("mock pipeline: Gate 3 -> post -> READY_TO_POST -> DONE", () => {
     const waiting = await runStateMachinePipeline(brief, jobDir, rec, opts);
     expect(waiting.state).toBe("AWAITING_EDIT");
     const { copyFile, mkdir } = await import("node:fs/promises");
-    const exportDir = path.join(outRoot, `Episode ${episodeNumber} ${machine}`, "export");
+    const exportDir = path.join(outRoot, `Episode ${episodeNumber} — ${machine}`, "Final Output");
     await mkdir(exportDir, { recursive: true });
     await copyFile(tinyExport, path.join(exportDir, "capcut-export.mp4"));
     expect((await runStateMachinePipeline(brief, jobDir, rec, opts)).state).toBe("FINAL_REVIEW");
@@ -161,7 +161,7 @@ describe("mock pipeline: Gate 3 -> post -> READY_TO_POST -> DONE", () => {
       expect(existsSync(path.join(exportDir, f)), f).toBe(true);
     }
     expect(await readFile(path.join(exportDir, "README.txt"), "utf8")).toContain("AI label");
-    const episode = path.join(dir, "PE1", "Episode 1 Electric Kettle");
+    const episode = path.join(dir, "PE1", "Episode 1 — Electric Kettle");
     expect(existsSync(path.join(episode, "post.txt"))).toBe(true);
     expect(existsSync(path.join(episode, "post-pack.zip"))).toBe(true);
     expect((await readFile(path.join(episode, "post.txt"), "utf8")).trim()).toBe((await readFile(path.join(exportDir, "post.txt"), "utf8")).trim());

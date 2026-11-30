@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // Native/binary packages must stay external to the server bundle.
-  serverExternalPackages: ["ffmpeg-static", "ffprobe-static", "archiver", "@prisma/client", ".prisma/client"],
+  serverExternalPackages: ["ffmpeg-static", "ffprobe-static", "archiver", "@napi-rs/canvas", "@prisma/client", ".prisma/client"],
   allowedDevOrigins: ["192.168.100.5"],
 };
 

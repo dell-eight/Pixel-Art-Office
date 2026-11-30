@@ -1,13 +1,14 @@
 /**
  * Phase 8a - the CapCut edit kit. The app does everything up to the edit; the edit itself happens in CapCut.
- * Writes into <PE_OUTPUT_ROOT>\Episode N <machine>\ :
- *   images\  animated clips\  audio\voiceover.mp3  audio\captions.srt  (already mirrored by earlier phases)
+ * Writes into <PE_OUTPUT_ROOT>\Episode N — <machine>\ :
+ *   images\  animated clips\  voiceover\voiceover.mp3  voiceover\captions.srt  (already mirrored by earlier phases)
+ *   Final Output\ (the CapCut export goes here)
  *   edit-sheet.md / edit-sheet.csv   capcut-checklist.md   animatic.mp4 (optional rough cut)
  */
 import { copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { runFfmpeg } from "@/server/ffmpeg";
-import { PE_CTA_LINE, PE_END_CARD_TEXT, PE_HASHTAGS, peClipFileName, peReverseNote } from "@/shared/pocketEngineer";
+import { PE_CTA_LINE, PE_END_CARD_TEXT, PE_FINAL_FOLDER, PE_HASHTAGS, PE_VOICEOVER_FOLDER, peClipFileName, peReverseNote } from "@/shared/pocketEngineer";
 import type { PeShotTiming } from "@/shared/peVoice";
 import type { PeEpisodePlan, PeShot } from "@/shared/schemas";
 import type { PeClipEntry, PeClipsManifest } from "./clips";
@@ -101,7 +102,7 @@ const mdCell = (s: string) => s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 export function renderEditSheetCsv(rows: PeEditRow[], endCardStart: number): string {
   const head = ["#", "In", "Out", "Images used", "Kind", "Action in CapCut", "File edits", "Narration", "On-screen caption", "Orange keywords", "SFX"];
   const lines = [head.map(csvCell).join(",")];
-  lines.push(["voiceover", "0:00.00", "", "", "audio", "Place audio/voiceover.mp3 first, import audio/captions.srt", "", "", "", "", ""].map(csvCell).join(","));
+  lines.push(["voiceover", "0:00.00", "", "", "voiceover", "Place voiceover/voiceover.mp3 first, import voiceover/captions.srt", "", "", "", "", ""].map(csvCell).join(","));
   for (const r of rows) {
     lines.push([r.n, r.timeIn, r.timeOut, r.imagesUsed, r.kind, r.action, r.fileEdits, r.narration, r.onScreenCaption, r.orangeKeywords, r.sfx].map(csvCell).join(","));
   }
@@ -250,16 +251,16 @@ export async function buildEditKit(plan: PeEpisodePlan, deps: BuildEditKitDeps):
   const dirs = peMirrorDirs(deps.outputRoot, plan.episodeNumber, plan.machine);
   const episodeDir = path.dirname(dirs.images);
   await mkdir(episodeDir, { recursive: true });
-  await mkdir(path.join(episodeDir, "audio"), { recursive: true });
-  await mkdir(path.join(episodeDir, "export"), { recursive: true });
+  await mkdir(path.join(episodeDir, PE_VOICEOVER_FOLDER), { recursive: true });
+  await mkdir(path.join(episodeDir, PE_FINAL_FOLDER), { recursive: true });
 
   // make sure the media folders are complete (idempotent: earlier phases already mirrored them)
   await mkdir(dirs.images, { recursive: true });
   await mkdir(dirs.clips, { recursive: true });
   for (const e of Object.values(deps.stills.entries)) await copyFile(e.path, path.join(dirs.images, `${e.stem}.png`)).catch(() => {});
   for (const c of Object.values(deps.clips?.shots ?? {})) if (c.clipPath) await copyFile(c.clipPath, path.join(dirs.clips, peClipFileName(c.shot))).catch(() => {});
-  await copyFile(deps.voice.voicePath, path.join(episodeDir, "audio", "voiceover.mp3"));
-  await copyFile(path.join(path.dirname(deps.voice.voicePath), "captions.srt"), path.join(episodeDir, "audio", "captions.srt"));
+  await copyFile(deps.voice.voicePath, path.join(episodeDir, PE_VOICEOVER_FOLDER, "voiceover.mp3"));
+  await copyFile(path.join(path.dirname(deps.voice.voicePath), "captions.srt"), path.join(episodeDir, PE_VOICEOVER_FOLDER, "captions.srt"));
 
   const rows = buildEditSheetRows(plan, deps.voice.shotTimings, deps.clips);
   const endCard = rows[rows.length - 1].endSec;
@@ -288,9 +289,9 @@ export async function buildEditKit(plan: PeEpisodePlan, deps: BuildEditKitDeps):
   return out;
 }
 
-/** Newest .mp4 in the episode's export folder (the CapCut export, or final-fixed.mp4 after the loudness fix). */
+/** Newest .mp4 in the episode's Final Output folder (the CapCut export, or final-fixed.mp4 after the loudness fix). */
 export async function findPeExport(episodeDir: string): Promise<string | null> {
-  const dir = path.join(episodeDir, "export");
+  const dir = path.join(episodeDir, PE_FINAL_FOLDER);
   let names: string[];
   try {
     names = (await readdir(dir)).filter((n) => /\.mp4$/i.test(n) && !n.startsWith("."));

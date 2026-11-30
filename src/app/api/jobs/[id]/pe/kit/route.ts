@@ -17,7 +17,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const sheet = await text(path.join(episodeDir, "edit-sheet.md"));
     if (!sheet) return Response.json({ error: "The edit kit has not been built yet" }, { status: 404 });
     const files: string[] = [];
-    for (const dir of ["", "audio", "images", "animated clips", "export"]) {
+    for (const dir of ["", "voiceover", "images", "animated clips", "Final Output"]) {
       const names = await readdir(path.join(episodeDir, dir)).catch(() => [] as string[]);
       files.push(...names.filter((n) => !n.startsWith(".") && /\.[a-z0-9]+$/i.test(n)).map((n) => path.join(dir, n)));
     }

@@ -164,11 +164,11 @@ describe("export QC on generated fixtures", () => {
     expect((await loadExportQc(jobDir))?.fileKey).toBe(a.fileKey);
 
     const ep = path.join(dir, "episode");
-    await mkdir(path.join(ep, "export"), { recursive: true });
+    await mkdir(path.join(ep, "Final Output"), { recursive: true });
     expect(await findPeExport(ep)).toBeNull();
-    await writeFile(path.join(ep, "export", "old.mp4"), "x");
-    await writeFile(path.join(ep, "export", "new.mp4"), "y");
-    await utimes(path.join(ep, "export", "old.mp4"), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+    await writeFile(path.join(ep, "Final Output", "old.mp4"), "x");
+    await writeFile(path.join(ep, "Final Output", "new.mp4"), "y");
+    await utimes(path.join(ep, "Final Output", "old.mp4"), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
     expect(path.basename((await findPeExport(ep)) as string)).toBe("new.mp4");
   }, 120_000);
 
@@ -187,8 +187,8 @@ describe("export QC on generated fixtures", () => {
     const waiting = await runStateMachinePipeline(brief, jobDir, rec, opts);
     expect(waiting.state).toBe("AWAITING_EDIT");
 
-    const episode = path.join(outRoot, "Episode 1 Electric Kettle");
-    for (const f of ["edit-sheet.md", "edit-sheet.csv", "capcut-checklist.md", "animatic.mp4", path.join("audio", "voiceover.mp3"), path.join("audio", "captions.srt")]) {
+    const episode = path.join(outRoot, "Episode 1 — Electric Kettle");
+    for (const f of ["edit-sheet.md", "edit-sheet.csv", "capcut-checklist.md", "animatic.mp4", path.join("voiceover", "voiceover.mp3"), path.join("voiceover", "captions.srt")]) {
       expect(existsSync(path.join(episode, f)), f).toBe(true);
     }
     expect(existsSync(path.join(episode, "images", "shot-01.png"))).toBe(true);
@@ -197,7 +197,7 @@ describe("export QC on generated fixtures", () => {
     expect(animatic.durationSec).toBeGreaterThan(30);
 
     // drop the CapCut export and resume
-    await copyFile(goodFile(), path.join(episode, "export", "capcut-export.mp4"));
+    await copyFile(goodFile(), path.join(episode, "Final Output", "capcut-export.mp4"));
     const atGate = await runStateMachinePipeline(brief, jobDir, rec, opts);
     expect(atGate.state).toBe("FINAL_REVIEW");
     expect(atGate.waitingGate).toBe("FINAL_REVIEW");
@@ -281,7 +281,7 @@ describe("edit kit", () => {
       const r = await buildEditKit(PE_MOCK_PLAN, { jobDir: dir, outputRoot: path.join(dir, "out"), stills, clips: null, voice, animatic: false });
       expect(r.animatic).toBe("skipped");
       expect(existsSync(path.join(r.episodeDir, "edit-sheet.md"))).toBe(true);
-      expect(existsSync(path.join(r.episodeDir, "export"))).toBe(true);
+      expect(existsSync(path.join(r.episodeDir, "Final Output"))).toBe(true);
       expect(existsSync(path.join(r.episodeDir, "animatic.mp4"))).toBe(false);
     } finally {
       await rm(dir, { recursive: true, force: true });

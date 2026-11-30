@@ -8,7 +8,7 @@ import path from "node:path";
 import { runCachedTtsStep } from "@/server/pipeline/ttsCache";
 import type { ProviderRetryOptions } from "@/server/providers/retry";
 import type { TtsProvider } from "@/server/providers/types";
-import { PE_DEFAULT_VOICE_ID, PE_VOICE_SETTINGS } from "@/shared/pocketEngineer";
+import { PE_DEFAULT_VOICE_ID, PE_VOICE_SETTINGS, PE_VOICEOVER_FOLDER } from "@/shared/pocketEngineer";
 import {
   applyRespellings,
   mergeRespellings,
@@ -157,9 +157,9 @@ export async function generatePeVoice(plan: PeEpisodePlan, deps: PeVoiceDeps): P
   };
   await writeFile(voiceJsonPath(deps.jobDir), JSON.stringify(result, null, 2));
 
-  // Mirror to <PE_OUTPUT_ROOT>\Episode N <machine>\audio
+  // Mirror to <PE_OUTPUT_ROOT>\Episode N — <machine>\voiceover
   const episodeDir = path.dirname(peMirrorDirs(deps.outputRoot, plan.episodeNumber, plan.machine).images);
-  const mirror = path.join(episodeDir, "audio");
+  const mirror = path.join(episodeDir, PE_VOICEOVER_FOLDER);
   await mkdir(mirror, { recursive: true });
   await copyFile(outPath, path.join(mirror, "voiceover.mp3"));
   await copyFile(path.join(dir, "captions.srt"), path.join(mirror, "captions.srt"));

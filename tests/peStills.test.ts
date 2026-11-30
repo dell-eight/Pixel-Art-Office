@@ -115,7 +115,7 @@ describe("generating, rerolling and uploading stills", () => {
     expect((await readdir(path.join(deps.jobDir, "images"))).sort()).toEqual([...expected].sort());
 
     const dirs = peMirrorDirs(deps.outputRoot, 1, "Electric Kettle");
-    expect(dirs.images.endsWith(path.join("Episode 1 Electric Kettle", "images"))).toBe(true);
+    expect(dirs.images.endsWith(path.join("Episode 1 — Electric Kettle", "images"))).toBe(true);
     expect((await readdir(dirs.images)).sort()).toEqual([...expected].sort());
     expect(existsSync(dirs.clips)).toBe(true);
     if (process.platform === "win32") {

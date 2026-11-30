@@ -14,6 +14,8 @@ import {
   peClipFileName,
   peClipsDir,
   peEpisodeDir,
+  PE_FINAL_FOLDER,
+  PE_VOICEOVER_FOLDER,
   peEpisodeFolderName,
   peImageFileName,
   peImagesDir,
@@ -97,15 +99,19 @@ describe("file-naming helpers", () => {
 
   it("builds the output folder paths", () => {
     const root = "C:\\PocketEngineer_Outputs";
-    expect(peEpisodeFolderName(2, "Water Heater")).toBe("Episode 2 Water Heater");
-    expect(peEpisodeDir(root, 2, "Water Heater")).toBe("C:\\PocketEngineer_Outputs\\Episode 2 Water Heater");
-    expect(peImagesDir(root, 2, "Water Heater")).toBe("C:\\PocketEngineer_Outputs\\Episode 2 Water Heater\\images");
-    expect(peClipsDir(root, 2, "Water Heater")).toBe("C:\\PocketEngineer_Outputs\\Episode 2 Water Heater\\animated clips");
-    expect(peImagesDir(`${root}\\`, 1, "Kettle")).toBe("C:\\PocketEngineer_Outputs\\Episode 1 Kettle\\images");
+    expect(peEpisodeFolderName(2, "Flush Toilet")).toBe("Episode 2 — Flush Toilet");
+    expect(peEpisodeDir(root, 2, "Flush Toilet")).toBe("C:\\PocketEngineer_Outputs\\Episode 2 — Flush Toilet");
+    expect(peImagesDir(root, 2, "Flush Toilet")).toBe("C:\\PocketEngineer_Outputs\\Episode 2 — Flush Toilet\\images");
+    expect(peClipsDir(root, 2, "Flush Toilet")).toBe("C:\\PocketEngineer_Outputs\\Episode 2 — Flush Toilet\\animated clips");
+    expect(peImagesDir(`${root}\\`, 1, "Kettle")).toBe("C:\\PocketEngineer_Outputs\\Episode 1 — Kettle\\images");
+  });
+
+  it("uses the voiceover and Final Output folder names", () => {
+    expect([PE_VOICEOVER_FOLDER, PE_FINAL_FOLDER]).toEqual(["voiceover", "Final Output"]);
   });
 
   it("strips characters Windows forbids in folder names", () => {
-    expect(peEpisodeFolderName(4, 'Coffee: "Maker"/Brewer?')).toBe("Episode 4 Coffee MakerBrewer");
+    expect(peEpisodeFolderName(4, 'Coffee: "Maker"/Brewer?')).toBe("Episode 4 — Coffee MakerBrewer");
     expect(() => peEpisodeFolderName(4, "///")).toThrow();
     expect(() => peEpisodeFolderName(0, "Kettle")).toThrow();
   });

@@ -59,14 +59,20 @@ export function peClipFileName(shot: number, opts: Pick<PeShotNameOptions, "vari
 
 const FORBIDDEN_FOLDER_CHARS = /[<>:"/\\|?*\u0000-\u001f]/g;
 
-/** "Episode 3 Water Heater"; characters Windows forbids in folder names are dropped. */
+/** Episode subfolders under the episode folder (names match the desk layout the user keeps). */
+export const PE_IMAGES_FOLDER = "images";
+export const PE_CLIPS_FOLDER = "animated clips";
+export const PE_VOICEOVER_FOLDER = "voiceover";
+export const PE_FINAL_FOLDER = "Final Output";
+
+/** "Episode 3 — Water Heater"; characters Windows forbids in folder names are dropped. */
 export function peEpisodeFolderName(episodeNumber: number, machine: string): string {
   if (!Number.isInteger(episodeNumber) || episodeNumber < 1) {
     throw new Error(`Invalid PE episode number: ${episodeNumber}`);
   }
   const safeMachine = machine.replace(FORBIDDEN_FOLDER_CHARS, "").replace(/\s+/g, " ").trim();
   if (!safeMachine) throw new Error("PE machine name is empty");
-  return `Episode ${episodeNumber} ${safeMachine}`;
+  return `Episode ${episodeNumber} — ${safeMachine}`;
 }
 
 function winJoin(...parts: string[]): string {
@@ -78,14 +84,14 @@ export function peEpisodeDir(outputRoot: string, episodeNumber: number, machine:
   return winJoin(outputRoot, peEpisodeFolderName(episodeNumber, machine));
 }
 
-/** "<PE_OUTPUT_ROOT>\Episode N <machine>\images" */
+/** "<PE_OUTPUT_ROOT>\Episode N — <machine>\images" */
 export function peImagesDir(outputRoot: string, episodeNumber: number, machine: string): string {
-  return winJoin(peEpisodeDir(outputRoot, episodeNumber, machine), "images");
+  return winJoin(peEpisodeDir(outputRoot, episodeNumber, machine), PE_IMAGES_FOLDER);
 }
 
-/** "<PE_OUTPUT_ROOT>\Episode N <machine>\animated clips" */
+/** "<PE_OUTPUT_ROOT>\Episode N — <machine>\animated clips" */
 export function peClipsDir(outputRoot: string, episodeNumber: number, machine: string): string {
-  return winJoin(peEpisodeDir(outputRoot, episodeNumber, machine), "animated clips");
+  return winJoin(peEpisodeDir(outputRoot, episodeNumber, machine), PE_CLIPS_FOLDER);
 }
 
 /* ---------------- Phase 6: hero clips ---------------- */

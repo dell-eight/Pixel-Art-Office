@@ -68,7 +68,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!z.uuid().safeParse(id).success) return Response.json({ error: "bad id" }, { status: 400 });
   try {
     const { jobDir, episodeDir } = await peEpisodeDirFor(id);
-    const exportDir = path.join(episodeDir, "export");
+    const exportDir = path.join(episodeDir, "Final Output");
 
     if ((req.headers.get("content-type") ?? "").includes("multipart/form-data")) {
       const form = await req.formData();

@@ -331,7 +331,7 @@ describe("a mock batch of 7 runs end to end in mock mode", () => {
 
     // you edit in CapCut and drop the exports as you finish them
     for (const e of batch.episodes) {
-      const exportDir = path.join(outRoot, `Episode ${e.episodeNumber} ${e.machine}`, "export");
+      const exportDir = path.join(outRoot, `Episode ${e.episodeNumber} — ${e.machine}`, "Final Output");
       await mkdir(exportDir, { recursive: true });
       await copyFile(tinyExport, path.join(exportDir, "capcut-export.mp4"));
       await deps.runJob(e.jobId); // the upload route resumes the job; it stops at Gate 3 with the export check
@@ -346,8 +346,8 @@ describe("a mock batch of 7 runs end to end in mock mode", () => {
     // episode numbers and output folders
     expect(batch.episodes.map((e) => e.episodeNumber)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     for (const e of batch.episodes) {
-      const ep = path.join(outRoot, `Episode ${e.episodeNumber} ${e.machine}`);
-      for (const f of ["images/shot-01.png", "animated clips/shot-05.mp4", "audio/voiceover.mp3", "edit-sheet.md", "post.txt", "post-pack.zip"]) {
+      const ep = path.join(outRoot, `Episode ${e.episodeNumber} — ${e.machine}`);
+      for (const f of ["images/shot-01.png", "animated clips/shot-05.mp4", "voiceover/voiceover.mp3", "edit-sheet.md", "post.txt", "post-pack.zip"]) {
         expect(existsSync(path.join(ep, f)), `${ep}/${f}`).toBe(true);
       }
       const plan = JSON.parse(await readFile(path.join((live.get(e.jobId) as Live).jobDir, "episode-plan.json"), "utf8"));

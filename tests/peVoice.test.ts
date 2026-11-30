@@ -161,7 +161,7 @@ describe("one-take voice generation", () => {
     expect(srt.trim().split(/\n\n/)).toHaveLength(v?.words.length as number);
     expect(srt).toContain("bimetal"); // captions keep the script's words
     // mirrored to the episode folder
-    const mirror = path.join(deps.outputRoot, "Episode 1 Electric Kettle", "audio");
+    const mirror = path.join(deps.outputRoot, "Episode 1 — Electric Kettle", "voiceover");
     expect(existsSync(path.join(mirror, "voiceover.mp3"))).toBe(true);
     expect(existsSync(path.join(mirror, "captions.srt"))).toBe(true);
   });

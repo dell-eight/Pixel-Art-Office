@@ -33,7 +33,7 @@ stateDiagram-v2
 - **No fallbacks that change the look or the voice:** Veo / Ken Burns are not used for clips (the fallback is a free CapCut hard cut) and there is no Gemini TTS fallback (one ElevenLabs voice, always).
 - **Weekly batch:** Sunday, Pip proposes 10 machines and you pick 7. Each step (Plans, Stills, Clips, Voice + edit kit, Schedule) is a batch action that starts or resumes every job that is ready for it. Vidu clips run one job at a time; the schedule step runs in episode order so the daily slots are in order. Batches live in the `Setting` table (`pe_batches`), no migration needed.
 - **Budget:** cap PHP 5,000 per month including the fixed subscription lines (CapCut, ElevenLabs Starter, optional Gemini), booked on the 1st (Manila). Vidu is tracked in credits (about 18 per 720p clip). At 80% the "draft tier" means no 1080p Vidu and no clip retries.
-- **Files:** the job folder under `DATA_DIR/jobs/<id>` holds the working copies; `PE_OUTPUT_ROOT\Episode N <machine>\` holds `images`, `animated clips`, `audio`, `export`, the edit sheet, the checklist, `post.txt` and `post-pack.zip`.
+- **Files:** the job folder under `DATA_DIR/jobs/<id>` holds the working copies; `PE_OUTPUT_ROOT\Episode N <machine>\` holds `images`, `animated clips`, `voiceover`, `Final Output`, the edit sheet, the checklist, `post.txt` and `post-pack.zip`.
 
 ---
 
