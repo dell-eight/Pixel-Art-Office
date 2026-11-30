@@ -9,7 +9,7 @@ import type { ImageProvider } from "@/server/providers/types";
 import type { PeEpisodePlan } from "@/shared/schemas";
 import { runAnatomy } from "./anatomy";
 import { runPeArtPlanning } from "./artPlan";
-import { writeEpisodePlanFiles } from "./episodePlan";
+import { mirrorPlanToPlanning, writeEpisodePlanFiles } from "./episodePlan";
 import type { PeEpisodeContext } from "./runEpisode";
 import type { PeEpisodeOutcome } from "./runEpisode";
 import { reviewPeImages } from "./imageReview";
@@ -46,6 +46,7 @@ export async function runPeEpisodeVisuals(ctx: PeVisualsContext, approvedPlan: P
   const art = await runPeArtPlanning(ctx, approvedPlan, anatomy.sheet);
   const plan = art.plan;
   const { mdPath, jsonPath } = await writeEpisodePlanFiles(jobDir, plan);
+  await mirrorPlanToPlanning(ctx.outputRoot, plan);
   if (!art.cached) {
     await rec.artifact("episode-plan", mdPath, "text/markdown", { episodeNumber: plan.episodeNumber, machine: plan.machine });
     await rec.artifact("episode-plan-json", jsonPath, "application/json", { episodeNumber: plan.episodeNumber, machine: plan.machine });

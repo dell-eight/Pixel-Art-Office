@@ -20,7 +20,7 @@ import {
   type PeEpisodeIdea,
   type PeEpisodePlan,
 } from "@/shared/schemas";
-import { writeEpisodePlanFiles } from "./episodePlan";
+import { mirrorPlanToPlanning, writeEpisodePlanFiles } from "./episodePlan";
 import { checkNarrationSync } from "./narrationSync";
 
 export const PE_REPEAT_WINDOW_DAYS = 60;
@@ -42,6 +42,8 @@ export interface PeEpisodeContext {
   executeStage: ExecuteStage;
   handoff: (fromDesk: string, toDesk: string, message: string) => Promise<void>;
   autoApprove: boolean;
+  /** PE_OUTPUT_ROOT: when set, the plan is also saved to "<root>\Episode N — <machine>\planning". */
+  outputRoot?: string;
 }
 
 export type PeEpisodeOutcome = { proceed: true; plan: PeEpisodePlan } | { proceed: false; result: PipelineResult };
@@ -170,6 +172,7 @@ export async function runPeEpisodePlanning(ctx: PeEpisodeContext): Promise<PeEpi
   );
   const plan = planRes.value;
   const { mdPath, jsonPath } = await writeEpisodePlanFiles(jobDir, plan);
+  if (ctx.outputRoot) await mirrorPlanToPlanning(ctx.outputRoot, plan);
   await rec.artifact("episode-plan", mdPath, "text/markdown", { episodeNumber, machine });
   await rec.artifact("episode-plan-json", jsonPath, "application/json", { episodeNumber, machine });
   if (!planRes.cached) {

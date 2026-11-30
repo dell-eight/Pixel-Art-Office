@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { PE_CTA_LINE, PE_HASHTAGS } from "@/shared/pocketEngineer";
+import { PE_CTA_LINE, PE_HASHTAGS, PE_PLANNING_FOLDER, pePlanningDir } from "@/shared/pocketEngineer";
+import { peEpisodeFolderName } from "@/shared/pocketEngineer";
 import type { PeEpisodePlan } from "@/shared/schemas";
 
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
@@ -90,4 +91,16 @@ export async function writeEpisodePlanFiles(jobDir: string, plan: PeEpisodePlan)
   await writeFile(jsonPath, JSON.stringify(plan, null, 2));
   await writeFile(mdPath, renderEpisodePlanMd(plan));
   return { mdPath, jsonPath };
+}
+
+/** Mirrors episode-plan.md / .json into "<outputRoot>\Episode N — <machine>\planning", creating the folders if needed. */
+export async function mirrorPlanToPlanning(outputRoot: string, plan: PeEpisodePlan): Promise<string> {
+  const dir =
+    process.platform === "win32"
+      ? pePlanningDir(outputRoot, plan.episodeNumber, plan.machine)
+      : path.join(outputRoot, peEpisodeFolderName(plan.episodeNumber, plan.machine), PE_PLANNING_FOLDER);
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, "episode-plan.json"), JSON.stringify(plan, null, 2));
+  await writeFile(path.join(dir, "episode-plan.md"), renderEpisodePlanMd(plan));
+  return dir;
 }

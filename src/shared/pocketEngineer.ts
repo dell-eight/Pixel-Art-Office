@@ -64,6 +64,8 @@ export const PE_IMAGES_FOLDER = "images";
 export const PE_CLIPS_FOLDER = "animated clips";
 export const PE_VOICEOVER_FOLDER = "voiceover";
 export const PE_FINAL_FOLDER = "Final Output";
+/** Holds the episode plan (episode-plan.md / .json) next to the assets it describes. */
+export const PE_PLANNING_FOLDER = "planning";
 
 /** "Episode 3 — Water Heater"; characters Windows forbids in folder names are dropped. */
 export function peEpisodeFolderName(episodeNumber: number, machine: string): string {
@@ -92,6 +94,11 @@ export function peImagesDir(outputRoot: string, episodeNumber: number, machine: 
 /** "<PE_OUTPUT_ROOT>\Episode N — <machine>\animated clips" */
 export function peClipsDir(outputRoot: string, episodeNumber: number, machine: string): string {
   return winJoin(peEpisodeDir(outputRoot, episodeNumber, machine), PE_CLIPS_FOLDER);
+}
+
+/** "<PE_OUTPUT_ROOT>\Episode N — <machine>\planning" */
+export function pePlanningDir(outputRoot: string, episodeNumber: number, machine: string): string {
+  return winJoin(peEpisodeDir(outputRoot, episodeNumber, machine), PE_PLANNING_FOLDER);
 }
 
 /* ---------------- Phase 6: hero clips ---------------- */
