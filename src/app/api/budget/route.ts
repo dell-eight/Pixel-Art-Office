@@ -5,6 +5,8 @@ import {
   calculateBudgetForecast,
 } from "@/server/pipeline/budget";
 import { PRICING_TABLE } from "@/server/pricing";
+import { ensureSubscriptionLedger, getSubscriptionLines } from "@/server/pipeline/budget";
+import { PE_CREDITS_MODEL_SUFFIX, PE_SUBSCRIPTION_PROVIDER, subscriptionsTotalPhp } from "@/shared/peBudget";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +14,7 @@ export async function GET() {
   try {
     const settings = await getBudgetSettings(prisma);
     const bounds = getManilaMonthBounds(new Date());
+    await ensureSubscriptionLedger(prisma).catch(() => 0);
 
     const [prices, allEntries, jobs] = await Promise.all([
       prisma.price.findMany(),
@@ -240,6 +243,14 @@ export async function GET() {
       dailySpend,
       reels,
       finishedReelsCount: finishedReels.length,
+      // Pocket Engineer: fixed monthly lines are shown as their own band; per-episode spend excludes them
+      subscriptions: await (async () => {
+        const lines = await getSubscriptionLines(prisma);
+        const subUsd = mtdEntries.filter((l) => l.provider === PE_SUBSCRIPTION_PROVIDER).reduce((s, l) => s + Math.max(Number(l.estUsd ?? 0), Number(l.actualUsd ?? 0)), 0);
+        const subPhp = Math.round(subUsd * settings.fxUsdPhp * 100) / 100;
+        return { lines, totalPhp: subscriptionsTotalPhp(lines), bookedPhp: subPhp, episodeSpendPhp: Math.round((mtdPhp - subPhp) * 100) / 100 };
+      })(),
+      viduCreditsMtd: Math.round(mtdEntries.filter((l) => l.model.endsWith(PE_CREDITS_MODEL_SUFFIX)).reduce((s, l) => s + Number(l.units), 0) * 100) / 100,
       pricingTable: PRICING_TABLE,
       prices,
       recentLedger: allEntries.slice(0, 100),
@@ -249,7 +260,7 @@ export async function GET() {
       {
         ok: false,
         error: String(err),
-        budgetCapPhp: 6000,
+        budgetCapPhp: 5000,
         fxUsdPhp: 58,
         mtdPhp: 0,
         mtdUsd: 0,

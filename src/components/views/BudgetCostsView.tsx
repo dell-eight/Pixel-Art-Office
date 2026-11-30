@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { SegmentedBar } from "@/components/ui/SegmentedBar";
 import { SteppedCard } from "@/components/ui/SteppedCard";
+import { PeSubscriptionsBand } from "@/components/views/PeSubscriptionsBand";
 
 export interface CostEvent {
   id: string;
@@ -198,6 +199,9 @@ export function BudgetCostsView({
       data-testid="budget-costs-view"
       className="flex flex-col gap-4 w-full pr-1 pb-16"
     >
+      {/* Pocket Engineer: fixed monthly subscriptions, apart from per-episode spend */}
+      <PeSubscriptionsBand />
+
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
         {/* KPI 1: Month Spend */}

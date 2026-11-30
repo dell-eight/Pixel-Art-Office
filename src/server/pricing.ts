@@ -6,10 +6,12 @@
 export interface PricingEntry {
   provider: string;
   model: string;
-  unit: "tokens" | "images" | "chars" | "seconds" | "calls";
+  unit: "tokens" | "images" | "chars" | "seconds" | "calls" | "credits";
   unitPriceUsd: number;
   lastVerified: string; // ISO date string YYYY-MM-DD
   description: string;
+  /** false = not yet checked against the provider's current price page (an estimate, not a fact) */
+  verified?: boolean;
 }
 
 export const PRICING_TABLE: Record<string, PricingEntry> = {
@@ -107,6 +109,35 @@ export const PRICING_TABLE: Record<string, PricingEntry> = {
     unitPriceUsd: 0.0,
     lastVerified: "2026-11-20",
     description: "Deterministic local test fixtures (₱0)",
+  },
+
+  // 10. Pocket Engineer (playbook): all unverified until checked against the current price pages
+  "gemini-image-2k": {
+    provider: "gemini",
+    model: "gemini-2.5-flash-image",
+    unit: "images",
+    unitPriceUsd: 0.039, // TODO(pocket-engineer): verify the 2K price; this reuses the 1K figure
+    lastVerified: "2026-11-30",
+    description: "Gemini image at 2K (Pocket Engineer stills)",
+    verified: false,
+  },
+  "vidu-credit": {
+    provider: "vidu",
+    model: "vidu-credits",
+    unit: "credits",
+    unitPriceUsd: 0.005, // ~USD 0.005 per credit on the API
+    lastVerified: "2026-11-30",
+    description: "Vidu API credit",
+    verified: false,
+  },
+  "vidu-q2-pro-fast-clip": {
+    provider: "vidu",
+    model: "vidu-q2-pro-fast",
+    unit: "calls",
+    unitPriceUsd: 18 * 0.005, // ~18 credits per 720p 5 s clip
+    lastVerified: "2026-11-30",
+    description: "Vidu Q2-pro-fast Start-End clip, 720p, 5 s (~18 credits); verify the model id and price",
+    verified: false,
   },
 
   // 9. 3D Model Generation (fal.ai Trellis)
@@ -361,4 +392,90 @@ export function calculateStageCost(
   const usd = Number((units * unitPrice).toFixed(4));
   const php = Math.round(usd * fxUsdPhp * 100) / 100;
   return { usd, php };
+}
+
+/* ---------------- Pocket Engineer estimates ---------------- */
+
+export const PE_EST_DEFAULTS = {
+  /** stills per episode (the plan's "about 20", rerolls included) */
+  images: 20,
+  /** hero clips per episode */
+  clips: 5,
+  /** share of clips that need the one stricter retry (an assumption; tune it from real runs) */
+  retryRate: 0.2,
+  /** the single voice take: ~130 words */
+  voiceChars: 900,
+  /** plan, sync check, anatomy, art plan, vision reviews, post */
+  textCalls: 30,
+  creditsPerClip: 18,
+} as const;
+
+export interface PeEpisodeEstimate {
+  images: { count: number; usd: number; php: number };
+  clips: { count: number; retryRate: number; credits: number; usd: number; php: number };
+  voice: { chars: number; usd: number; php: number };
+  text: { calls: number; usd: number; php: number };
+  totalUsd: number;
+  totalPhp: number;
+  /** 80% "draft" mode in Pocket Engineer: 720p only and no clip retries */
+  draft: boolean;
+  fxUsdPhp: number;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Per-episode estimate: images + clips x (1 + retry rate) x 18 credits + one voice take + text calls.
+ * Subscriptions (CapCut, ElevenLabs plan) are fixed monthly lines and are NOT included here.
+ */
+export function calculatePeEpisodeEstimate(params: {
+  images?: number;
+  clips?: number;
+  retryRate?: number;
+  voiceChars?: number;
+  textCalls?: number;
+  fxUsdPhp?: number;
+  /** draft = no clip retries (and 720p, which is already the default) */
+  draft?: boolean;
+} = {}): PeEpisodeEstimate {
+  const fx = params.fxUsdPhp ?? 58;
+  const draft = Boolean(params.draft);
+  const images = params.images ?? PE_EST_DEFAULTS.images;
+  const clips = params.clips ?? PE_EST_DEFAULTS.clips;
+  const retryRate = draft ? 0 : (params.retryRate ?? PE_EST_DEFAULTS.retryRate);
+  const voiceChars = params.voiceChars ?? PE_EST_DEFAULTS.voiceChars;
+  const textCalls = params.textCalls ?? PE_EST_DEFAULTS.textCalls;
+
+  const imagesUsd = images * PRICING_TABLE["gemini-image-2k"].unitPriceUsd;
+  const credits = clips * (1 + retryRate) * PE_EST_DEFAULTS.creditsPerClip;
+  const clipsUsd = credits * PRICING_TABLE["vidu-credit"].unitPriceUsd;
+  const voiceUsd = voiceChars * PRICING_TABLE["elevenlabs-tts"].unitPriceUsd;
+  const textUsd = textCalls * PRICING_TABLE["gemini-text-call-est"].unitPriceUsd;
+  const totalUsd = imagesUsd + clipsUsd + voiceUsd + textUsd;
+  const php = (usd: number) => round2(usd * fx);
+  return {
+    images: { count: images, usd: round2(imagesUsd), php: php(imagesUsd) },
+    clips: { count: clips, retryRate, credits: round2(credits), usd: round2(clipsUsd), php: php(clipsUsd) },
+    voice: { chars: voiceChars, usd: round2(voiceUsd), php: php(voiceUsd) },
+    text: { calls: textCalls, usd: round2(textUsd), php: php(textUsd) },
+    totalUsd: round2(totalUsd),
+    totalPhp: php(totalUsd),
+    draft,
+    fxUsdPhp: fx,
+  };
+}
+
+/** A weekly batch is `episodes` (default 7) episodes. */
+export function calculatePeBatchEstimate(params: Parameters<typeof calculatePeEpisodeEstimate>[0] & { episodes?: number } = {}) {
+  const episodes = params.episodes ?? 7;
+  const one = calculatePeEpisodeEstimate(params);
+  return {
+    episodes,
+    perEpisode: one,
+    totalUsd: round2(one.totalUsd * episodes),
+    totalPhp: round2(one.totalPhp * episodes),
+    clipCredits: round2(one.clips.credits * episodes),
+    /** the clips step alone (shown before Tuesday's batch action) */
+    clipsStepPhp: round2(one.clips.php * episodes),
+  };
 }

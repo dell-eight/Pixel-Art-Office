@@ -3,6 +3,7 @@ import { prisma } from "@/server/db";
 import type { CallMeta } from "@/server/providers/types";
 import { env } from "@/server/env";
 import { PRICING_TABLE, type PricingEntry } from "@/server/pricing";
+import { mergeSubscriptionLines, PE_SUBSCRIPTION_PROVIDER, type PeSubscriptionLine } from "@/shared/peBudget";
 
 export const GEMINI_TEXT_MODEL_DEFAULT = PRICING_TABLE["gemini-text-input"].model;
 export const GEMINI_IMAGE_MODEL_DEFAULT = PRICING_TABLE["gemini-image"].model;
@@ -137,7 +138,7 @@ export async function getBudgetSettings(db: PrismaClient): Promise<BudgetSetting
 
     const budgetCapPhp = map.has("budget_cap_php")
       ? Number(JSON.parse(map.get("budget_cap_php")!))
-      : e.BUDGET_CAP_PHP || 6000;
+      : e.BUDGET_CAP_PHP || 5000;
 
     const fxUsdPhp = map.has("fx_usd_php")
       ? Number(JSON.parse(map.get("fx_usd_php")!))
@@ -164,7 +165,7 @@ export async function getBudgetSettings(db: PrismaClient): Promise<BudgetSetting
     };
   } catch {
     return {
-      budgetCapPhp: e.BUDGET_CAP_PHP || 6000,
+      budgetCapPhp: e.BUDGET_CAP_PHP || 5000,
       fxUsdPhp: e.FX_USD_PHP || 58,
       fxLastUpdated: "2026-11-20",
       enforceDraftAt80: true,
@@ -265,6 +266,8 @@ export async function getBudgetCapAuditLog(db: PrismaClient): Promise<BudgetCapA
  */
 export async function getDbMonthSpendUsd(db: PrismaClient, refDate: Date = new Date()): Promise<number> {
   const bounds = getManilaMonthBounds(refDate);
+  // The fixed monthly subscription lines are booked the first time the month is read (the "1st" of the month, Manila time).
+  await ensureSubscriptionLedger(db, refDate).catch(() => 0);
 
   const entries = await db.ledgerEntry.findMany({
     where: {
@@ -437,4 +440,77 @@ export function calculateBudgetForecast(params: {
     burnRateStatus,
     burnRateRecommendation,
   };
+}
+
+/* ---------------- Pocket Engineer: fixed monthly subscription lines ---------------- */
+
+type SubscriptionDb = Pick<PrismaClient, "setting" | "ledgerEntry">;
+const SUBSCRIPTIONS_KEY = "pe_subscriptions";
+
+/** Saved lines merged over the defaults (CapCut, ElevenLabs Starter, Gemini). */
+export async function getSubscriptionLines(db: SubscriptionDb): Promise<PeSubscriptionLine[]> {
+  try {
+    const row = await db.setting.findUnique({ where: { key: SUBSCRIPTIONS_KEY } });
+    return mergeSubscriptionLines(row ? (JSON.parse(row.valueJson) as Partial<PeSubscriptionLine>[]) : null);
+  } catch {
+    return mergeSubscriptionLines(null);
+  }
+}
+
+async function fxFor(db: SubscriptionDb): Promise<number> {
+  try {
+    const row = await db.setting.findUnique({ where: { key: "fx_usd_php" } });
+    const n = row ? Number(JSON.parse(row.valueJson)) : NaN;
+    if (Number.isFinite(n) && n > 0) return n;
+  } catch {
+    // fall through
+  }
+  return env().FX_USD_PHP || 58;
+}
+
+/**
+ * Books one ledger row per enabled subscription line for the current Manila month, once. Idempotent: a month that is
+ * already booked is left alone. Returns how many rows were created. Subscriptions have no job, so they never count as
+ * per-episode spend, but they do count against the monthly cap.
+ */
+export async function ensureSubscriptionLedger(db: SubscriptionDb, now: Date = new Date()): Promise<number> {
+  const bounds = getManilaMonthBounds(now);
+  const lines = (await getSubscriptionLines(db)).filter((l) => l.enabled && l.php > 0);
+  if (lines.length === 0) return 0;
+  const existing = await db.ledgerEntry.findMany({
+    where: { provider: PE_SUBSCRIPTION_PROVIDER, createdAt: { gte: bounds.startUtc, lt: bounds.endUtc } },
+    select: { model: true },
+  });
+  const booked = new Set(existing.map((e) => e.model));
+  const fx = await fxFor(db);
+  let created = 0;
+  for (const line of lines) {
+    if (booked.has(line.id)) continue;
+    const usd = Math.round((line.php / fx) * 1e6) / 1e6;
+    await db.ledgerEntry.create({
+      data: { provider: PE_SUBSCRIPTION_PROVIDER, model: line.id, units: 1, estUsd: usd, actualUsd: usd, status: "committed", createdAt: now },
+    });
+    created++;
+  }
+  return created;
+}
+
+/** Saves edited subscription lines and re-prices this month's already-booked rows to match. */
+export async function saveSubscriptionLines(db: SubscriptionDb, lines: Partial<PeSubscriptionLine>[], now: Date = new Date()): Promise<PeSubscriptionLine[]> {
+  const merged = mergeSubscriptionLines(lines);
+  const valueJson = JSON.stringify(merged);
+  await db.setting.upsert({ where: { key: SUBSCRIPTIONS_KEY }, update: { valueJson }, create: { key: SUBSCRIPTIONS_KEY, valueJson } });
+  const bounds = getManilaMonthBounds(now);
+  const fx = await fxFor(db);
+  const rows = await db.ledgerEntry.findMany({
+    where: { provider: PE_SUBSCRIPTION_PROVIDER, createdAt: { gte: bounds.startUtc, lt: bounds.endUtc } },
+    select: { id: true, model: true },
+  });
+  for (const row of rows) {
+    const line = merged.find((l) => l.id === row.model);
+    const usd = line && line.enabled ? Math.round((line.php / fx) * 1e6) / 1e6 : 0;
+    await db.ledgerEntry.update({ where: { id: row.id }, data: { estUsd: usd, actualUsd: usd } });
+  }
+  await ensureSubscriptionLedger(db, now);
+  return merged;
 }
