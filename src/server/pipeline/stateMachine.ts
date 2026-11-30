@@ -446,7 +446,7 @@ export async function runStateMachinePipeline(
   try {
   if (brief.mode === "pocket-engineer") {
     // Phase 2: Pip + Sam produce the 10-shot episode plan and stop at Gate 1. Later phases will replace the fall-through below.
-    const peCtx = { brief, jobDir, rec, text, loadSkill, executeStage, handoff, autoApprove, outputRoot: options.peOutputRoot ?? env().PE_OUTPUT_ROOT };
+    const peCtx = { brief, jobDir, rec, text, loadSkill, executeStage, handoff, autoApprove, outputRoot: options.peOutputRoot ?? env().PE_OUTPUT_ROOT, requireResearch: !autoApprove && !env().MOCK_MODE };
     const pe = await runPeEpisodePlanning(peCtx);
     if (!pe.proceed) return pe.result;
     // Phases 3-4: anatomy -> art prompts -> stills -> Gate 2. After Gate 2 the standard pipeline still runs (until later phases).

@@ -7,6 +7,11 @@ import { renderDiffPng } from "@/server/pipeline/pocketEngineer/imageReview";
 import { rerollPeStill, uploadPeStill } from "@/server/pipeline/pocketEngineer/stills";
 import { loadPeJobContext, readStillsView, reviewForJob } from "@/server/pipeline/pocketEngineer/stillsApi";
 import path from "node:path";
+import { prisma } from "@/server/db";
+import { DbRecorder } from "@/server/pipeline/dbRecorder";
+import { getEmployeeSkill } from "@/server/pipeline/skills";
+import { providers } from "@/server/providers/registry";
+import { verifyAndReviseStills } from "@/server/pipeline/pocketEngineer/imageVerify";
 
 export const dynamic = "force-dynamic";
 
@@ -79,13 +84,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       const { plan, manifest } = await readStillsView(id);
       return Response.json({ ok: true, action: "review", review: await reviewForJob(id, plan, manifest, { vision: true, force: true }) });
     }
+    if (body?.action === "verify") {
+      // AI verify + up to 2 revision rounds (regenerates only what the review flags)
+      const { plan, jobDir, deps } = job;
+      const jobRow = await prisma.job.findUnique({ where: { id } });
+      const rec = new DbRecorder(prisma, id, false, false, jobRow?.title ?? "");
+      const skill = await getEmployeeSkill("artDirector");
+      const r = await verifyAndReviseStills(plan, deps, { text: providers.text(), system: skill.prompt, rec }, { reset: Boolean(body.reset), maxRevisions: Number.isInteger(body.maxRevisions) ? body.maxRevisions : undefined });
+      await writeEpisodePlanFiles(jobDir, r.plan);
+      return Response.json({ ok: true, action: "verify", passed: r.passed, revisionsUsed: r.revisionsUsed, rounds: r.rounds, remaining: r.remaining });
+    }
     if (body?.action === "editPrompt") {
       const edited = editPePrompt(job.plan, String(body.stem ?? ""), String(body.text ?? ""));
       await writeEpisodePlanFiles(job.jobDir, edited.plan);
       const result = await rerollPeStill(edited.plan, job.deps, String(body.stem));
       return Response.json({ ok: true, action: "editPrompt", stem: body.stem, regenerated: result.generated, lint: edited.issues });
     }
-    if (body?.action !== "reroll") return Response.json({ error: "action must be reroll, upload, editPrompt or review" }, { status: 400 });
+    if (body?.action !== "reroll") return Response.json({ error: "action must be reroll, upload, editPrompt, verify or review" }, { status: 400 });
     const stem = String(body.stem ?? "");
     const result = await rerollPeStill(job.plan, job.deps, stem);
     return Response.json({ ok: true, action: "reroll", stem, regenerated: result.generated });

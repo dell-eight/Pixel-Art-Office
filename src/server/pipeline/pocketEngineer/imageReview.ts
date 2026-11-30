@@ -53,9 +53,20 @@ export interface PeImageReview {
 
 export const imageReviewPath = (jobDir: string) => path.join(jobDir, "image-review.json");
 
+/** Flag ids are used as React keys: several flags can share check+stem (e.g. three misplaced parts), so repeats get a suffix. */
+export function uniqueFlagIds(flags: PeImageFlag[]): PeImageFlag[] {
+  const seen = new Map<string, number>();
+  return flags.map((f) => {
+    const n = seen.get(f.id) ?? 0;
+    seen.set(f.id, n + 1);
+    return n === 0 ? f : { ...f, id: `${f.id}#${n + 1}` };
+  });
+}
+
 export async function loadImageReview(jobDir: string): Promise<PeImageReview | null> {
   try {
-    return JSON.parse(await readFile(imageReviewPath(jobDir), "utf8")) as PeImageReview;
+    const r = JSON.parse(await readFile(imageReviewPath(jobDir), "utf8")) as PeImageReview;
+    return { ...r, flags: uniqueFlagIds(r.flags) };
   } catch {
     return null;
   }
@@ -278,7 +289,7 @@ export async function reviewPeImages(
     generatedAt: new Date().toISOString(),
     inputsHash,
     vision: wantVision ? "done" : "skipped",
-    flags: [...code.flags, ...vision],
+    flags: uniqueFlagIds([...code.flags, ...vision]),
     stats: code.stats,
   };
   await mkdir(jobDir, { recursive: true });

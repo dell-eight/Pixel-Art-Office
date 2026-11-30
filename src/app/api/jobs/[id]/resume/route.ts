@@ -11,6 +11,7 @@ import {
   FIVE_BEAT_ELEVENLABS_EST_USD,
   FIVE_SHOT_VIDU_EST_USD,
 } from "@/server/pipeline/budget";
+import { markJobFinished, markJobRunning } from "@/server/pipeline/queue";
 import { BriefSchema } from "@/shared/schemas";
 
 export const dynamic = "force-dynamic";
@@ -97,15 +98,18 @@ export async function POST(
     const rec = new DbRecorder(prisma, job.id, true, e.MOCK_AUTO_APPROVE, job.title, forceDraftTier);
 
     // Run in background
+    markJobRunning(job.id);
     runStateMachinePipeline(brief, jobDir, rec, {
       autoApproveGates: e.MOCK_AUTO_APPROVE,
       enableCache: true,
       sameJobCacheOnly: e.MOCK_MODE,
       stageDelayMs: e.MOCK_MODE ? e.MOCK_STAGE_MS : 0,
       forceDraftTier,
-    }).catch((err) => {
-      console.error(`Job ${job.id} background resume error:`, err);
-    });
+    })
+      .catch((err) => {
+        console.error(`Job ${job.id} background resume error:`, err);
+      })
+      .finally(() => markJobFinished(job.id));
 
     return Response.json({
       ok: true,

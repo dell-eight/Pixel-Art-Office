@@ -28,6 +28,7 @@ export interface RawJobStateRecord {
 
 export const STAGE_TO_ROLE: Record<string, Role> = {
   BRIEFED: "producer",
+  AWAITING_RESEARCH: "producer",
   SCRIPTING: "scriptwriter",
   SCRIPT_REVIEW: "scriptwriter",
   ANATOMY: "artDirector",

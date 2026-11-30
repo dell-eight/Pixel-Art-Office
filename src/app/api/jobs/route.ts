@@ -105,6 +105,8 @@ export async function POST(req: Request) {
       tone: body.tone || "curious, friendly",
       mode,
       renderer,
+      episodeNumber: Number.isInteger(body.episodeNumber) && body.episodeNumber > 0 ? body.episodeNumber : undefined,
+      machine: typeof body.machine === "string" && body.machine.trim() ? body.machine.trim() : undefined,
     });
 
     const mustQueue = await shouldQueueJob();

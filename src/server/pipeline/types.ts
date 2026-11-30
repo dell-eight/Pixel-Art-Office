@@ -8,6 +8,7 @@
 
 export const JOB_STATES = [
   "BRIEFED",
+  "AWAITING_RESEARCH",
   "SCRIPTING",
   "SCRIPT_REVIEW",
   "ANATOMY",

@@ -51,6 +51,7 @@ export function PipelineKanbanView({
 
   const columns: { state: string; label: string; role: string; gate?: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW" }[] = [
     { state: "BRIEFED", label: "Idea", role: "PRODUCER" },
+    { state: "AWAITING_RESEARCH", label: "Research", role: "YOU (RESEARCH)" },
     { state: "SCRIPTING", label: "Script", role: "SCRIPTWRITER" },
     { state: "SCRIPT_REVIEW", label: "Script Review", role: "HUMAN GATE", gate: "SCRIPT_REVIEW" },
     { state: "ANATOMY", label: "Anatomy", role: "ART DIRECTOR" },

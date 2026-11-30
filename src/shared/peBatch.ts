@@ -83,6 +83,7 @@ export function batchColumnOf(state: string): PeBatchStepId | "problem" {
     case "BRIEFED":
     case "SCRIPTING":
     case "SCRIPT_REVIEW":
+    case "AWAITING_RESEARCH":
       return "plans";
     case "ANATOMY":
     case "ART_PLANNING":

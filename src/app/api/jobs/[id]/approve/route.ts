@@ -5,6 +5,7 @@ import { dataDir, env } from "@/server/env";
 import { DbRecorder } from "@/server/pipeline/dbRecorder";
 import { emitStudioEvent } from "@/server/pipeline/events";
 import { runStateMachinePipeline } from "@/server/pipeline/stateMachine";
+import { markJobFinished, markJobRunning } from "@/server/pipeline/queue";
 import { writeEpisodePlanFiles } from "@/server/pipeline/pocketEngineer/episodePlan";
 import { normalizePeEpisodePlan } from "@/shared/peEpisode";
 import { PeEpisodePlanSchema, ScriptSchema } from "@/shared/schemas";
@@ -144,14 +145,18 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       const brief = JSON.parse(job.briefJson);
       const rec = new DbRecorder(prisma, job.id, true, e.MOCK_AUTO_APPROVE, job.title);
 
+      // Register as running so the job list's auto-resume does not start a duplicate pipeline for this job.
+      markJobRunning(job.id);
       runStateMachinePipeline(brief, jobDir, rec, {
         autoApproveGates: e.MOCK_AUTO_APPROVE,
         enableCache: true,
         sameJobCacheOnly: e.MOCK_MODE,
         stageDelayMs: e.MOCK_MODE ? e.MOCK_STAGE_MS : 0,
-      }).catch((err) => {
-        console.error(`Resuming job ${job.id} after ${decision} error:`, err);
-      });
+      })
+        .catch((err) => {
+          console.error(`Resuming job ${job.id} after ${decision} error:`, err);
+        })
+        .finally(() => markJobFinished(job.id));
     } else {
       const errMsg = `Rejected at ${gate}: ${storedComment}`;
       await prisma.job.update({

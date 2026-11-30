@@ -176,6 +176,7 @@ function stepIndexForState(state?: string): number {
   if (!state) return -1;
   const map: Record<string, number> = {
     BRIEFED: 0,
+    AWAITING_RESEARCH: 0,
     SCRIPTING: 1,
     SCRIPT_REVIEW: 2,
     ANATOMY: 3,

@@ -10,10 +10,19 @@ import type { PeEpisodePlan } from "@/shared/schemas";
 import { runAnatomy } from "./anatomy";
 import { runPeArtPlanning } from "./artPlan";
 import { mirrorPlanToPlanning, writeEpisodePlanFiles } from "./episodePlan";
+import { verifyAndReviseStills } from "./imageVerify";
 import type { PeEpisodeContext } from "./runEpisode";
 import type { PeEpisodeOutcome } from "./runEpisode";
 import { reviewPeImages } from "./imageReview";
 import { generatePeStills, loadStillsManifest, planPeStills, type PeStillEntry } from "./stills";
+
+function isMockMode(): boolean {
+  try {
+    return env().MOCK_MODE;
+  } catch {
+    return false;
+  }
+}
 
 export interface PeVisualsContext extends PeEpisodeContext {
   image: ImageProvider;
@@ -44,7 +53,7 @@ export async function runPeEpisodeVisuals(ctx: PeVisualsContext, approvedPlan: P
 
   /* ---------------- ART_PLANNING ---------------- */
   const art = await runPeArtPlanning(ctx, approvedPlan, anatomy.sheet);
-  const plan = art.plan;
+  let plan = art.plan;
   const { mdPath, jsonPath } = await writeEpisodePlanFiles(jobDir, plan);
   await mirrorPlanToPlanning(ctx.outputRoot, plan);
   if (!art.cached) {
@@ -88,12 +97,39 @@ export async function runPeEpisodeVisuals(ctx: PeVisualsContext, approvedPlan: P
     await handoff("illustrator", "KEYFRAME_REVIEW", "Stills ready → Gate 2 (Image Review)");
   }
 
-  /* ---------------- Phase 5: automated image review (flags, not hard stops) ---------------- */
-  const manifest = await loadStillsManifest(jobDir, plan);
+  /* ---------------- Verify and revise (AI review, at most 2 revision rounds, before Gate 2 and before any clip credits) ---------------- */
   const skill = await ctx.loadSkill("artDirector");
-  const review = await reviewPeImages(plan, manifest, jobDir, {
-    vision: ctx.imageVisionReview === false ? undefined : { text: ctx.text, system: skill.prompt, rec: ctx.rec },
-  });
+  const stillsDeps = {
+    provider: ctx.image,
+    model: ctx.imageModel ?? GEMINI_IMAGE_MODEL_DEFAULT,
+    cacheDir: ctx.imageCacheDir,
+    jobDir,
+    outputRoot: ctx.outputRoot,
+    imageSize: ctx.imageSize,
+    timeoutMs: ctx.imageTimeoutMs,
+    retry: ctx.imageRetry,
+    checkBudget: ctx.rec.checkBudget,
+    recordCost: ctx.rec.recordCost ? (e: Parameters<NonNullable<typeof ctx.rec.recordCost>>[0]) => ctx.rec.recordCost!(e) : undefined,
+  };
+  let review;
+  if (ctx.imageVisionReview === false || isMockMode()) {
+    // Mock runs (mock image + text providers) keep the plain one-pass review: nothing to verify or revise.
+    review = await reviewPeImages(plan, await loadStillsManifest(jobDir, plan), jobDir, {
+      vision: ctx.imageVisionReview === false ? undefined : { text: ctx.text, system: skill.prompt, rec: ctx.rec },
+    });
+  } else {
+    const verified = await verifyAndReviseStills(plan, stillsDeps, { text: ctx.text, system: skill.prompt, rec: ctx.rec }, {
+      log: (m) => rec.log("info", "illustrator", m),
+    });
+    plan = verified.plan;
+    review = verified.review;
+    await rec.log(
+      verified.passed ? "info" : "warn",
+      "illustrator",
+      `[PE IMAGE VERIFY] ${verified.passed ? "verified" : `${verified.remaining.length} issue(s) left`} after ${verified.revisionsUsed} revision(s)`,
+    );
+  }
+  const manifest = await loadStillsManifest(jobDir, plan);
   if (review.flags.length > 0) {
     const list = review.flags.map((f) => `- ${f.message}`).join("\n").slice(0, 1200);
     await rec.log("warn", "illustrator", `[PE IMAGE REVIEW] ${review.flags.length} flag(s):\n${list}`);

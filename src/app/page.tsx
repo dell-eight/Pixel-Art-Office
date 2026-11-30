@@ -1394,6 +1394,7 @@ export default function AppStudio() {
 function calculateProgress(state: string): number {
   const steps: Record<string, number> = {
     BRIEFED: 10,
+    AWAITING_RESEARCH: 15,
     SCRIPTING: 20,
     SCRIPT_REVIEW: 30,
     ANATOMY: 35,

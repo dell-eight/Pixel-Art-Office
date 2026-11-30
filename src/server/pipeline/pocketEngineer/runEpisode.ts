@@ -22,6 +22,15 @@ import {
 } from "@/shared/schemas";
 import { mirrorPlanToPlanning, writeEpisodePlanFiles } from "./episodePlan";
 import { checkNarrationSync } from "./narrationSync";
+import path from "node:path";
+import {
+  AWAITING_RESEARCH_MESSAGE,
+  loadPeResearch,
+  PE_RESEARCH_PROMPT_FILE,
+  peResearchDir,
+  researchPromptBlock,
+  writePeResearchPrompt,
+} from "./research";
 
 export const PE_REPEAT_WINDOW_DAYS = 60;
 
@@ -44,6 +53,10 @@ export interface PeEpisodeContext {
   autoApprove: boolean;
   /** PE_OUTPUT_ROOT: when set, the plan is also saved to "<root>\Episode N — <machine>\planning". */
   outputRoot?: string;
+  /** Pause in AWAITING_RESEARCH until planning\research.md exists (set by the state machine for live runs). */
+  requireResearch?: boolean;
+  /** The verified research text, once loaded; it rules the script and the anatomy. */
+  research?: string;
 }
 
 export type PeEpisodeOutcome = { proceed: true; plan: PeEpisodePlan } | { proceed: false; result: PipelineResult };
@@ -115,6 +128,20 @@ export async function runPeEpisodePlanning(ctx: PeEpisodeContext): Promise<PeEpi
   const machine = brief.machine ?? idea.machine;
   if (!ideaRes.cached) await handoff("producer", "scriptwriter", "Episode idea ready → Scriptwriter");
 
+  /* ---------------- RESEARCH (before any script, anatomy or image prompt) ---------------- */
+  if (ctx.outputRoot && ctx.requireResearch) {
+    await writePeResearchPrompt(ctx.outputRoot, episodeNumber, machine);
+    const research = await loadPeResearch(ctx.outputRoot, episodeNumber, machine);
+    if (!research) {
+      const dir = peResearchDir(ctx.outputRoot, episodeNumber, machine);
+      await rec.setState("AWAITING_RESEARCH");
+      await rec.log("info", "producer", `[PE RESEARCH] ${AWAITING_RESEARCH_MESSAGE} Prompt: ${path.join(dir, PE_RESEARCH_PROMPT_FILE)}`);
+      return { proceed: false, result: { state: "AWAITING_RESEARCH" } };
+    }
+    ctx.research = research.text;
+    await rec.log("info", "producer", `[PE RESEARCH] using ${research.path} (${research.text.length} chars) as ground truth`);
+  }
+
   /* ---------------- SCRIPTING: Sam ---------------- */
   const samSkill = await loadSkill("scriptwriter");
   const scriptRev = await rec.getLatestRevision?.("SCRIPT_REVIEW");
@@ -135,6 +162,7 @@ export async function runPeEpisodePlanning(ctx: PeEpisodeContext): Promise<PeEpi
         `Required keys: episodeNumber, machine, oneIdea, thingToFollow, hook, script, wordCount, estSeconds, shots[], accuracyChecklist[], simplifications[], postCaption.`,
         `Idea: ${JSON.stringify(idea)}`,
         scriptRev?.comment ? `Human reviewer requested changes:\n${scriptRev.comment}` : "",
+        researchPromptBlock(ctx.research),
       ]
         .filter(Boolean)
         .join("\n");
