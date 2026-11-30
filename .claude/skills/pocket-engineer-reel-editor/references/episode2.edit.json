@@ -1,0 +1,66 @@
+{
+  "_note": "Worked example: Episode 2 (Flush Toilet), the version that was posted. Copy, then change paths, timings, labels and cues for the new episode. Keys starting with _ are ignored.",
+  "workDir": "C:/PocketEngineer_Outputs/_ep2_work/render",
+  "voice": "voice.mp3",
+  "output": "final.mp4",
+  "grain": false,
+  "keywords": ["SUCKS", "CURVE", "FLAPPER", "GRAVITY", "JET", "SIPHON", "BEND", "AIR", "FLOAT", "RESEALS", "SEALS", "GAS", "PUMP"],
+  "assets": {
+    "s01.png": "C:/PocketEngineer_Outputs/Episode 2 — Flush Toilet/images/shot-01.png",
+    "s02.png": "C:/PocketEngineer_Outputs/Episode 2 — Flush Toilet/images/shot-02.png",
+    "s05.png": "C:/PocketEngineer_Outputs/Episode 2 — Flush Toilet/images/shot-05.png",
+    "s08a.png": "C:/PocketEngineer_Outputs/Episode 2 — Flush Toilet/images/shot-08a — fix.png",
+    "s08b.png": "C:/PocketEngineer_Outputs/Episode 2 — Flush Toilet/images/shot-08b — fix.png",
+    "s10.png": "C:/PocketEngineer_Outputs/Episode 2 — Flush Toilet/images/shot-10 — replace.png",
+    "clipA.mp4": "C:/PocketEngineer_Outputs/Episode 2 — Flush Toilet/animated clips/Clip A — shot 3, the flapper lifts.mp4",
+    "clipB.mp4": "C:/PocketEngineer_Outputs/Episode 2 — Flush Toilet/animated clips/Clip B — shot 4, the tank empties.mp4",
+    "clipC.mp4": "C:/PocketEngineer_Outputs/Episode 2 — Flush Toilet/animated clips/Clip C — shot 6, the curve fills.mp4",
+    "clipD.mp4": "C:/PocketEngineer_Outputs/Episode 2 — Flush Toilet/animated clips/Clip D — shot 7, the siphon pulls.mp4",
+    "clipE.mp4": "C:/PocketEngineer_Outputs/Episode 2 — Flush Toilet/animated clips/Clip E — shot 9, the tank refills.mp4",
+    "voice.mp3": "C:/PocketEngineer_Outputs/_ep2_work/ep2_voice.mp3"
+  },
+  "shots": [
+    { "id": "s01", "kind": "still", "src": "s01.png", "start": 0.0, "zoom": "pushbig" },
+    { "id": "s02", "kind": "still", "src": "s02.png", "start": 3.55, "zoom": "pan" },
+    { "id": "cA", "kind": "clip", "src": "clipA.mp4", "start": 6.7 },
+    { "id": "cB", "kind": "clip", "src": "clipB.mp4", "start": 10.25, "crop": [1.1, 0.52, 0.545] },
+    { "id": "s05", "kind": "still", "src": "s05.png", "start": 14.25, "zoom": "push", "flip": true },
+    { "id": "cC", "kind": "clip", "src": "clipC.mp4", "start": 17.55, "crop": [1.1, 0.52, 0.545] },
+    { "id": "cD", "kind": "clip", "src": "clipD.mp4", "start": 22.48, "crop": [1.1, 0.52, 0.545] },
+    { "id": "s08a", "kind": "still", "src": "s08a.png", "start": 27.42, "zoom": "push", "crop": [1.1, 0.52, 0.545] },
+    { "id": "s08b", "kind": "still", "src": "s08b.png", "start": 28.75, "zoom": "punch", "crop": [1.1, 0.52, 0.545] },
+    { "id": "cE", "kind": "clip", "src": "clipE.mp4", "start": 31.22 },
+    { "id": "s10", "kind": "still", "src": "s10.png", "start": 36.72, "zoom": "pull" }
+  ],
+  "transitions": {
+    "0": ["wipeleft", 9],
+    "1": ["fade", 6],
+    "3": ["fade", 6],
+    "8": ["fade", 8],
+    "9": ["fade", 8]
+  },
+  "labels": [
+    ["FLAPPER", 6.95, 2.4], ["GRAVITY", 13.2, 1.8], ["SIPHON JET", 16.05, 2.2], ["WEIR", 20.6, 2.4],
+    ["SIPHON", 24.0, 2.3], ["AIR BREAKS IN", 28.8, 2.2], ["FILL VALVE", 31.55, 2.3], ["TRAP SEAL", 38.0, 2.6]
+  ],
+  "hook": { "line1": "Your toilet doesn't push.", "line2": "It sucks.", "until": 3.4 },
+  "endCard": { "start": 42.43, "line1": "FOLLOW", "pill": "POCKET ENGINEER", "line3": "for more machines, sliced open" },
+  "flashes": [28.75],
+  "sfx": [
+    ["sfx_whump.wav", 0.02, 4],
+    ["sfx_riser.wav", 2.40, -2],
+    ["sfx_whoosh.wav", 3.40, 14.7],
+    ["sfx_click.wav", 6.98, -4.4],
+    ["sfx_whump.wav", 10.22, -9],
+    ["sfx_rush1.wav", 10.25, -8],
+    ["sfx_jet.wav", 16.05, -9],
+    ["sfx_fill.wav", 17.50, -3],
+    ["sfx_gulp.wav", 22.45, -9],
+    ["sfx_gurgle.wav", 28.70, 18],
+    ["sfx_air.wav", 28.72, -4],
+    ["sfx_drips.wav", 31.20, -2],
+    ["sfx_trickle.wav", 31.20, -5],
+    ["sfx_thunk.wav", 38.45, -7.6],
+    ["sfx_ding.wav", 42.40, -7.4]
+  ]
+}
