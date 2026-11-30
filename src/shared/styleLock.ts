@@ -1,4 +1,5 @@
 import type { ImageSize } from "@/server/providers/types";
+import { PE_AVOID_LINE, PE_MASTER_STYLE_PROMPT } from "./pocketEngineer";
 
 /**
  * Flat Cutaway Art Style Lock (verbatim spec for Build-Up mode).
@@ -106,4 +107,41 @@ export function findBannedWordsInPositiveText(text: string): string[] {
     }
   }
   return found;
+}
+
+/* ---------------- Pocket Engineer (playbook) style ---------------- */
+
+/** Verbatim playbook strings; the single copy lives in pocketEngineer.ts. */
+export const PE_MASTER_STYLE = PE_MASTER_STYLE_PROMPT;
+export { PE_AVOID_LINE };
+
+/** Words that must not appear in positive PE prompt text (the master prompt's own "soft overhead light" is fine). */
+export const PE_BANNED_WORDS = ["clay", "claymation", "plasticine", "toy", "miniature", "diorama", "isometric", "cartoon"] as const;
+
+export interface AssemblePeImagePromptParams {
+  /** One-line shot description, e.g. "the whole kettle, closed, the base plate in orange". */
+  shot: string;
+  mode: "t2i" | "edit";
+  /** Required for mode "edit": the single change relative to the approved start image. */
+  editInstruction?: string;
+}
+
+/** Always produces: master style + shot (+ edit instruction) + avoid line. */
+export function assemblePocketEngineerImagePrompt(params: AssemblePeImagePromptParams): string {
+  const shot = params.shot.trim();
+  if (!shot) throw new Error("assemblePocketEngineerImagePrompt: shot is empty");
+  const parts = [PE_MASTER_STYLE_PROMPT, shot];
+  if (params.mode === "edit") {
+    const edit = params.editInstruction?.trim();
+    if (!edit) throw new Error("assemblePocketEngineerImagePrompt: editInstruction is required for mode 'edit'");
+    parts.push(`Same image, camera angle and framing, change only this: ${edit}`);
+  }
+  parts.push(PE_AVOID_LINE);
+  return parts.join(" ");
+}
+
+/** Banned style words found in the positive part of a PE prompt (the avoid line is ignored). */
+export function findBannedWordsInPePrompt(text: string): string[] {
+  const positive = text.replace(/Avoid:[^\n]*/gi, "");
+  return PE_BANNED_WORDS.filter((w) => new RegExp(`\\b${w}\\b`, "i").test(positive));
 }

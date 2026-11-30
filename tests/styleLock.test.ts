@@ -195,3 +195,45 @@ describe("Style Lock — Flat Cutaway (One More Part)", () => {
     await rm(tmpDir, { recursive: true, force: true });
   });
 });
+
+import {
+  PE_AVOID_LINE as PE_AVOID,
+  PE_MASTER_STYLE,
+  assemblePocketEngineerImagePrompt,
+  findBannedWordsInPePrompt,
+} from "@/shared/styleLock";
+
+describe("Pocket Engineer image prompt assembler", () => {
+  it("t2i = master style + shot + avoid line", () => {
+    const p = assemblePocketEngineerImagePrompt({ shot: "A whole electric kettle, closed, base plate orange.", mode: "t2i" });
+    expect(p.startsWith(PE_MASTER_STYLE)).toBe(true);
+    expect(p.endsWith(PE_AVOID)).toBe(true);
+    expect(p).toContain("A whole electric kettle, closed, base plate orange.");
+    expect(findBannedWordsInPePrompt(p)).toEqual([]);
+  });
+
+  it("edit adds the same-framing instruction and still starts/ends with master/avoid", () => {
+    const p = assemblePocketEngineerImagePrompt({
+      shot: "Kettle cut open, strip flat.",
+      mode: "edit",
+      editInstruction: "the bimetal strip bends upward",
+    });
+    expect(p.startsWith(PE_MASTER_STYLE)).toBe(true);
+    expect(p.endsWith(PE_AVOID)).toBe(true);
+    expect(p).toContain("Same image, camera angle and framing, change only this: the bimetal strip bends upward");
+  });
+
+  it("rejects an empty shot and an edit without an instruction", () => {
+    expect(() => assemblePocketEngineerImagePrompt({ shot: " ", mode: "t2i" })).toThrow();
+    expect(() => assemblePocketEngineerImagePrompt({ shot: "x", mode: "edit" })).toThrow();
+  });
+
+  it("flags banned style words in positive text but ignores the avoid line", () => {
+    expect(findBannedWordsInPePrompt("a clay toy kettle")).toEqual(["clay", "toy"]);
+    expect(findBannedWordsInPePrompt("kettle. Avoid: clay, cartoon.")).toEqual([]);
+  });
+
+  it("leaves the old flat-cutaway lock untouched", () => {
+    expect(FLAT_CUTAWAY_STYLE).toContain("Simple 3D render");
+  });
+});
