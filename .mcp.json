@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "capcut": {
+      "command": "node",
+      "args": ["C:/Repo/capcut-mcp/src/server.js"],
+      "env": {
+        "CAPCUT_DRAFTS_DIR": "C:/Users/User/AppData/Local/CapCut/User Data/Projects/com.lveditor.draft",
+        "CAPCUT_TEMPLATE_DRAFT": "1128"
+      }
+    }
+  }
+}

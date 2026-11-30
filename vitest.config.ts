@@ -11,6 +11,7 @@ export default defineConfig({
       MOCK_MODE: "true",
       MOCK_STAGE_MS: "0",
       MOCK_AUTO_APPROVE: "false",
+      CAPCUT_AUTOEDIT: "false",
       DATABASE_URL: "sqlserver://unused-in-tests",
     },
   },

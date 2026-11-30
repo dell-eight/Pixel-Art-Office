@@ -3,17 +3,20 @@
  *   EDITING (Eve builds the CapCut edit kit) -> AWAITING_EDIT (waits for the CapCut export)
  *   -> automated export QC -> FINAL_REVIEW (Gate 3, human) -> approved
  */
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { env } from "@/server/env";
 import { sha256 } from "@/server/pipeline/llm";
+import { PE_VOICEOVER_FOLDER } from "@/shared/pocketEngineer";
 import type { PeEpisodePlan } from "@/shared/schemas";
-import { loadClipsManifest } from "./clips";
-import { buildEditKit, findPeExport, type EditKitResult } from "./editKit";
+import { runCapcutAutoEdit } from "./capcutDraft";
+import { loadClipsManifest, type PeClipsManifest } from "./clips";
+import { buildEditKit, buildEditSheetRows, findPeExport, type EditKitResult } from "./editKit";
 import { fileKeyOf, runPeExportQc, type PeExportQc } from "./exportQc";
 import type { PeEpisodeContext, PeEpisodeOutcome } from "./runEpisode";
 import { loadStillsManifest } from "./stills";
-import { loadPeVoice } from "./voice";
+import { loadPeVoice, type PeVoiceResult } from "./voice";
 
 export const AWAITING_EDIT_MESSAGE = "Edit kit ready — drop your CapCut export here.";
 
@@ -59,6 +62,39 @@ export async function checkPeExport(
   return qc;
 }
 
+const capcutMarkerPath = (episodeDir: string) => path.join(episodeDir, "capcut-draft.json");
+
+/** Builds the CapCut draft once per edit kit. Never throws: on failure the manual edit kit is the fallback. */
+async function autoEditInCapcut(
+  ctx: PeEditContext,
+  plan: PeEpisodePlan,
+  episodeDir: string,
+  d: { voice: PeVoiceResult; clips: PeClipsManifest; forceRebuild: boolean },
+): Promise<void> {
+  const { rec } = ctx;
+  let cfg: { on: boolean; server: string; template: string; drafts?: string };
+  try {
+    const e = env();
+    cfg = { on: e.CAPCUT_AUTOEDIT.toLowerCase() !== "false", server: e.CAPCUT_MCP_SERVER, template: e.CAPCUT_TEMPLATE_DRAFT, drafts: e.CAPCUT_DRAFTS_DIR };
+  } catch {
+    return;
+  }
+  if (!cfg.on || !existsSync(cfg.server)) return;
+  if (!d.forceRebuild && existsSync(capcutMarkerPath(episodeDir))) return;
+  try {
+    const rows = buildEditSheetRows(plan, d.voice.shotTimings, d.clips);
+    const srt = await readFile(path.join(episodeDir, PE_VOICEOVER_FOLDER, "captions.srt"), "utf8");
+    const r = await runCapcutAutoEdit(
+      { plan, rows, episodeDir, outputRoot: ctx.outputRoot, clips: d.clips, captions: [], srt },
+      { serverPath: cfg.server, templateDraft: cfg.template, draftsDir: cfg.drafts },
+    );
+    await rec.log(r.status === "done" ? "info" : "warn", "editor", `[CAPCUT] ${r.message}`);
+    if (r.status === "done") await writeFile(capcutMarkerPath(episodeDir), JSON.stringify({ draft: r.draft, ops: r.ops, at: new Date().toISOString() }, null, 2));
+  } catch (e) {
+    await rec.log("warn", "editor", `[CAPCUT] CapCut auto-edit skipped: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 export async function runPeEpisodeEdit(ctx: PeEditContext, plan: PeEpisodePlan): Promise<PeEpisodeOutcome> {
   const { rec, jobDir } = ctx;
   const voice = await loadPeVoice(jobDir);
@@ -91,6 +127,9 @@ export async function runPeEpisodeEdit(ctx: PeEditContext, plan: PeEpisodePlan):
     await rec.log("info", "editor", `[PE EDIT KIT] ${kit.value.files.length} files in ${kit.value.episodeDir}; animatic ${kit.value.animatic}`);
     await ctx.handoff("voiceActor", "editor", "Voiceover ready → Edit kit");
   }
+
+  /* ---------------- CapCut auto-edit (capcut-mcp) ---------------- */
+  await autoEditInCapcut(ctx, plan, kit.value.episodeDir, { voice, clips, forceRebuild: !kit.cached });
 
   /* ---------------- AWAITING_EDIT ---------------- */
   const exportFile = await findPeExport(kit.value.episodeDir);

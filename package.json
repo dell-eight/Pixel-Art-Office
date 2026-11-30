@@ -30,6 +30,7 @@
   },
   "dependencies": {
     "@fal-ai/client": "^1.11.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@napi-rs/canvas": "^1.2.1",
     "@prisma/client": "^6.19.3",
     "archiver": "^8.0.0",

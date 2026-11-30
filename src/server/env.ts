@@ -52,6 +52,12 @@ const EnvSchema = z.object({
   PE_OUTPUT_ROOT: z.string().default("C:\\PocketEngineer_Outputs"),
   PE_LOUDNESS_TARGET_LUFS: z.coerce.number().default(-14),
   PE_LOUDNESS_FLOOR_LUFS: z.coerce.number().default(-16),
+  /** build the CapCut draft through capcut-mcp after the edit kit ("false" to disable) */
+  CAPCUT_AUTOEDIT: z.string().default("true"),
+  CAPCUT_MCP_SERVER: z.string().default("C:\\Repo\\capcut-mcp\\src\\server.js"),
+  CAPCUT_DRAFTS_DIR: optStr,
+  /** an existing CapCut draft with video + text layers, cloned (emptied) as the base for each episode */
+  CAPCUT_TEMPLATE_DRAFT: z.string().default("1128"),
   BUDGET_CAP_PHP: z.coerce.number().positive().default(5000),
   FX_USD_PHP: z.coerce.number().positive().default(58),
   MAX_REELS_IN_FLIGHT: z.coerce.number().int().positive().default(1),
