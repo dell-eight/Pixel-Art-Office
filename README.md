@@ -6,6 +6,20 @@
 
 ---
 
+## 🔩 Pocket Engineer mode (default)
+
+The studio now makes the **Pocket Engineer** series: one everyday machine per episode, a 55-60 s vertical 3D cutaway reel, 10 shots, about 130 words. The app does everything up to the edit and everything after it; **you do the edit in CapCut**.
+
+`Plan (Pip, Sam) → Gate 1 → Anatomy and prompts (Dan) → Stills (Mia) → Gate 2 → Hero clips (Kai) → Clip review → Voice (Vox) → Edit kit (Eve) → drop your CapCut export → Export check → Gate 3 → Post pack (Sol)`
+
+- Outputs go to `PE_OUTPUT_ROOT\Episode N <machine>\` (images, animated clips, audio, export, edit sheet, checklist, post text, zip).
+- **New week** (in the New Reel dialog) proposes 10 machines, you pick 7, and each step of the week is one batch action.
+- Budget: PHP 5,000 a month including subscriptions; Vidu is tracked in credits.
+- The older Standard and Build-Up modes are still there under "Legacy modes". See `docs/ARCHITECTURE.md` (section 0) and `CHANGELOG.md` (2.0.0).
+- Everything runs in `MOCK_MODE=true` without keys. A live run with real keys has not been done yet.
+
+---
+
 ## 🏢 The 8 AI Employees
 
 Every AI employee occupies their own dedicated desk on the office floor:
@@ -37,7 +51,7 @@ Every AI employee occupies their own dedicated desk on the office floor:
 
 ## 💰 Cost Controls & Fallback Chain
 
-- **Monthly Budget Cap**: Default ₱6,000 (~$103 USD) with automatic reset at 00:00:00 on the 1st of each month in **Asia/Manila (UTC+8)**.
+- **Monthly Budget Cap**: Default ₱5,000 (~$86 USD), including the fixed subscription lines, with automatic reset at 00:00:00 on the 1st of each month in **Asia/Manila (UTC+8)**.
 - **80% Amber Alert**: Enforces draft tier generation (Ken Burns pan/zoom video at ₱0, Gemini TTS) to conserve remaining budget.
 - **100% Hard Stop**: Halts pipeline with `PAUSED_BUDGET` before incurring billable provider calls.
 - **Per-Reel Soft Cap**: ₱200 default warning threshold.

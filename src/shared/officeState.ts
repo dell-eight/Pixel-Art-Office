@@ -392,9 +392,12 @@ export function applyStudioEventToFloor(
     return scene;
   }
 
-  if (event.type === "gate:waiting" && event.gate) {
-    const spec = GATE_BY_NAME[event.gate];
-    const door = scene.doors[event.gate];
+  // The floor has three doors; the Pocket Engineer clip gate reuses the Gate 2 door.
+  const doorGate = event.gate === "CLIP_REVIEW" ? "KEYFRAME_REVIEW" : event.gate;
+
+  if (event.type === "gate:waiting" && doorGate) {
+    const spec = GATE_BY_NAME[doorGate];
+    const door = scene.doors[doorGate];
     door.open = false;
     door.waiting = true;
     if (reducedMotion) door.frame = 0;
@@ -410,9 +413,9 @@ export function applyStudioEventToFloor(
     return scene;
   }
 
-  if (event.type === "gate:resolved" && event.gate) {
-    const spec = GATE_BY_NAME[event.gate];
-    const door = scene.doors[event.gate];
+  if (event.type === "gate:resolved" && doorGate) {
+    const spec = GATE_BY_NAME[doorGate];
+    const door = scene.doors[doorGate];
     door.open = true;
     door.waiting = false;
     if (reducedMotion) door.frame = 3;

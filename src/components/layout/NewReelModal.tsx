@@ -11,9 +11,11 @@ export interface NewReelModalProps {
     topic: string;
     targetSeconds: number;
     platforms: ("tiktok" | "instagram" | "youtube" | "facebook")[];
-    mode: "standard" | "build-up";
+    mode: "standard" | "build-up" | "pocket-engineer";
     forceDraftTier?: boolean;
   }) => void;
+  /** Pocket Engineer: open the weekly batch flow (pick 7 of 10 machines). */
+  onNewWeek?: () => void;
 }
 
 interface PreflightData {
@@ -41,11 +43,13 @@ interface PreflightData {
   recommendation: "proceed" | "warn_80" | "hard_stop" | "soft_cap_exceeded";
 }
 
-export function NewReelModal({ isOpen, onClose, onSubmit }: NewReelModalProps) {
-  const [mode, setMode] = useState<"standard" | "build-up">("build-up");
+export function NewReelModal({ isOpen, onClose, onSubmit, onNewWeek }: NewReelModalProps) {
+  const [mode, setMode] = useState<"standard" | "build-up" | "pocket-engineer">("pocket-engineer");
+  // Legacy modes (standard, build-up and their renderers) stay available, collapsed, until three real Pocket Engineer batches have shipped.
+  const [showLegacy, setShowLegacy] = useState(false);
   const [renderer, setRenderer] = useState<"image" | "blender">("image");
   const [topic, setTopic] = useState("");
-  const [seconds, setSeconds] = useState(72);
+  const [seconds, setSeconds] = useState(58);
   const [platforms, setPlatforms] = useState<("tiktok" | "instagram" | "youtube" | "facebook")[]>([
     "tiktok",
     "instagram",
@@ -56,9 +60,11 @@ export function NewReelModal({ isOpen, onClose, onSubmit }: NewReelModalProps) {
   const [preflight, setPreflight] = useState<PreflightData | null>(null);
   const [loadingEstimate, setLoadingEstimate] = useState(false);
 
-  const handleModeChange = (newMode: "standard" | "build-up") => {
+  const handleModeChange = (newMode: "standard" | "build-up" | "pocket-engineer") => {
     setMode(newMode);
-    if (newMode === "build-up") {
+    if (newMode === "pocket-engineer") {
+      setSeconds(58);
+    } else if (newMode === "build-up") {
       setSeconds(72);
     } else {
       setSeconds(24);
@@ -111,8 +117,8 @@ export function NewReelModal({ isOpen, onClose, onSubmit }: NewReelModalProps) {
   const est = preflight?.estimate;
   const bd = est?.breakdown;
 
-  const minSec = 20;
-  const maxSec = mode === "build-up" ? 85 : 35;
+  const minSec = mode === "pocket-engineer" ? 45 : 20;
+  const maxSec = mode === "build-up" ? 85 : mode === "pocket-engineer" ? 60 : 35;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
@@ -133,7 +139,25 @@ export function NewReelModal({ isOpen, onClose, onSubmit }: NewReelModalProps) {
           {/* Mode Selector */}
           <div className="space-y-1.5">
             <label className="font-mono text-label-sm text-on-surface-variant">FORMAT / MODE</label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className={`grid gap-2 ${showLegacy || mode !== "pocket-engineer" ? "grid-cols-3" : "grid-cols-1"}`}>
+              <button
+                type="button"
+                onClick={() => handleModeChange("pocket-engineer")}
+                className={`py-2 px-3 rounded border font-mono text-label-xs text-left transition-all ${
+                  mode === "pocket-engineer"
+                    ? "bg-primary-container/20 border-primary text-primary font-bold shadow-sm"
+                    : "bg-surface-container-high border-[#272a3b] text-on-surface-variant hover:text-on-surface"
+                }`}
+              >
+                <div className="font-bold flex items-center justify-between">
+                  <span>Pocket Engineer</span>
+                  {mode === "pocket-engineer" && <span className="text-[10px] text-primary">● ACTIVE</span>}
+                </div>
+                <div className="text-[10px] text-outline mt-0.5">55–60s · 10 shots · 3D cutaway</div>
+              </button>
+
+              {(showLegacy || mode !== "pocket-engineer") && (
+              <>
               <button
                 type="button"
                 onClick={() => handleModeChange("standard")}
@@ -165,7 +189,12 @@ export function NewReelModal({ isOpen, onClose, onSubmit }: NewReelModalProps) {
                 </div>
                 <div className="text-[10px] text-outline mt-0.5">60–85s · 9–13 beats · Locked 3D cutaway</div>
               </button>
+              </>
+              )}
             </div>
+            <button type="button" onClick={() => setShowLegacy((v) => !v)} className="text-[10px] font-mono text-outline hover:text-on-surface underline" data-testid="legacy-toggle">
+              {showLegacy || mode !== "pocket-engineer" ? "Hide legacy modes" : "Legacy modes (Standard, Build-Up)"}
+            </button>
           </div>
 
           {mode === "build-up" && (
@@ -385,6 +414,11 @@ export function NewReelModal({ isOpen, onClose, onSubmit }: NewReelModalProps) {
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#272a3b]">
+            {mode === "pocket-engineer" && onNewWeek && (
+              <MechanicalButton type="button" variant="secondary" size="md" icon="calendar_month" onClick={onNewWeek}>
+                NEW WEEK (7)
+              </MechanicalButton>
+            )}
             <MechanicalButton type="button" variant="ghost" size="md" onClick={onClose}>
               CANCEL
             </MechanicalButton>

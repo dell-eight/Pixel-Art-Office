@@ -4,6 +4,35 @@ All notable changes and milestones across the 10 implementation phases of the Pi
 
 ---
 
+## [2.0.0] - Pocket Engineer workflow
+
+The app now makes the Pocket Engineer series: one everyday machine per episode, 55-60 s, 10 shots, CapCut for the edit. The old `standard` and `build-up` modes are kept behind a Legacy toggle.
+
+### Added
+- **`pocket-engineer` brief mode (default)** with `PE_REEL` constants, `episodeNumber` / `machine` / `batchId`, and `src/shared/pocketEngineer.ts` as the single home for the series constants (master style prompt, avoid line, accent `#FF5A1F`, hashtags, CTA, voice settings, file naming).
+- **Playbook skills (v2)** for all 8 employees (v1 kept for rollback) and new checklists.
+- **Episode plan:** 10-shot plan with an "Images used" column, narration sync check, `episode-plan.md`, Gate 1 shot table.
+- **Anatomy:** `ANATOMY` stage and parts sheet; prompts are assembled in code and linted (one orange part, close-ups inside the machine, nothing from the must-not-draw list).
+- **Stills:** shot 1 as reference, `-end` images as edits of `-start`, 2K native size, reroll / edit prompt / upload, mirrored to the output folder.
+- **Image review** (free pixel checks plus optional vision) before any clip credits are spent.
+- **Clips:** hero shots only (Vidu), one stricter retry, free hard-cut fallback, `CLIP_REVIEW` gate, credits in the ledger, no 1080p without approval.
+- **Voice:** one ElevenLabs take, respellings, per-shot timings, one-word-per-cue SRT, no fallback voice.
+- **CapCut hand-off:** edit sheet (md + csv), checklist, animatic, `AWAITING_EDIT`, and an export check (1080x1920, H.264, 30 fps, 45-60 s, AAC 48 kHz, -14 to -16 LUFS, true peak, captions, black / frozen frames) with a one-click loudness fix.
+- **Post:** the exact post text, five fixed hashtags, AI label reminder, next free daily slot (Asia/Manila), export bundle, calendar with "mark posted".
+- **Weekly batch:** propose 10, pick 7, five batch steps, batch swimlane, estimates before the Plans and Clips steps.
+- **Budget:** cap PHP 5,000, subscription band, Vidu credits, per-episode and per-batch estimates, new unverified pricing rows.
+- **UI:** Dan PARTS tab, Eve EDIT KIT and EXPORT CHECK tabs, Kai CLIPS (credits), "Ep N · machine" labels, waiting bubble for `AWAITING_EDIT`.
+
+### Changed
+- New Reel defaults to Pocket Engineer (58 s); Standard and Build-Up moved under "Legacy modes".
+- Default monthly cap is PHP 5,000 (was 6,000). Set `BUDGET_CAP_PHP` in your own `.env` to match.
+
+### Not done / to verify
+- The Vidu Q2-pro-fast model id and the 2K Gemini image price are placeholders (marked unverified).
+- A live run with real keys (Episode 2) has not been done; everything above was tested in mock mode.
+
+---
+
 ## [1.0.0] - Phase 9: Polish, Reliability, Security Hardening & Release Readiness
 
 ### Added

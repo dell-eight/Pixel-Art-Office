@@ -106,7 +106,7 @@ export function PixelOfficeCanvas({
   incomingEvents,
   isPaused = false,
   budgetMtdPhp = 0,
-  budgetCapPhp = 6000,
+  budgetCapPhp = 5000,
   onSelectEmployee,
   onOpenGateModal,
   onGateSubmit,
@@ -365,7 +365,7 @@ export function PixelOfficeCanvas({
 
       // 6. Smooth Local-time day/night room tint OR budget warning tint transition
       const curSpend = propsRef.current.budgetMtdPhp || 0;
-      const curCap = propsRef.current.budgetCapPhp || 6000;
+      const curCap = propsRef.current.budgetCapPhp || 5000;
       const bRatio = curCap > 0 ? curSpend / curCap : 0;
       const activeState = propsRef.current.activeJobState;
       const isBudgetPaused = activeState === "PAUSED_BUDGET" || bRatio >= 1.0;

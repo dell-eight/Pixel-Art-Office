@@ -11,6 +11,7 @@ export interface QueueStatus {
 export const IN_FLIGHT_STATES = [
   "BRIEFED",
   "SCRIPTING",
+  "ANATOMY",
   "ART_PLANNING",
   "ILLUSTRATING",
   "VOICING",

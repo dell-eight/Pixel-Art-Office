@@ -13,6 +13,8 @@ export interface HeaderProps {
   isPaused: boolean;
   onTogglePause: () => void;
   activeStage?: string;
+  /** Pocket Engineer: "Ep N · machine" of the job on screen */
+  episodeLabel?: string;
   isMockMode?: boolean;
   onResetDemo?: () => void;
   isResetting?: boolean;
@@ -29,6 +31,7 @@ export function Header({
   isPaused,
   onTogglePause,
   activeStage,
+  episodeLabel,
   isMockMode = false,
   onResetDemo,
   isResetting = false,
@@ -91,7 +94,7 @@ export function Header({
             <div className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1 bg-surface-container-high border border-primary/30 rounded">
               <span className="w-1.5 h-1.5 rounded-full bg-primary animate-diode" />
               <span className="font-mono text-label-sm text-primary font-bold uppercase">
-                Active: {activeStage}
+                {episodeLabel ? `${episodeLabel} · ` : ""}Active: {activeStage}
               </span>
             </div>
           )}

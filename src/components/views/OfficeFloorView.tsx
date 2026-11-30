@@ -11,13 +11,16 @@ import { PixelAvatar } from "@/components/office/PixelAvatar";
 import { PixelOfficeCanvas } from "@/components/office/PixelOfficeCanvas";
 import { DiodeChip } from "@/components/ui/DiodeChip";
 import { MechanicalButton } from "@/components/ui/MechanicalButton";
+import { PeExportPanel } from "@/components/gates/PeExportPanel";
+import { PeClipCredits, PeEditKitPanel, PePartsSheetView } from "@/components/inspector/PeInspectorTabs";
+import { PeVoicePanel } from "@/components/inspector/PeVoicePanel";
 import { VoiceCaptionInspector } from "@/components/inspector/VoiceCaptionInspector";
 import { VideoAssemblyInspector } from "@/components/inspector/VideoAssemblyInspector";
 import { EveQcInspector } from "@/components/inspector/EveQcInspector";
 import { SocialCopyInspector } from "@/components/inspector/SocialCopyInspector";
 import type { StudioEvent } from "@/server/pipeline/events";
 import type { Role } from "@/shared/roster";
-import type { ArtPlan, Script, Social } from "@/shared/schemas";
+import type { ArtPlan, PeEpisodePlan, PePartsSheet, Script, Social } from "@/shared/schemas";
 
 export interface EmployeeInfo {
   id: Role;
@@ -32,7 +35,7 @@ export interface EmployeeInfo {
 }
 
 export interface GateInfo {
-  name: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW";
+  name: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW";
   label: string;
   isWaiting: boolean;
   jobId?: string;
@@ -99,6 +102,8 @@ export interface OfficeFloorViewProps {
     title: string;
     state: string;
     progressPercent?: number;
+    mode?: string;
+    episodeLabel?: string;
   } | null;
   courier?: CourierState | null;
   incomingEvents?: { seq: number; event: StudioEvent }[];
@@ -107,10 +112,10 @@ export interface OfficeFloorViewProps {
   budgetMtdPhp?: number;
   budgetCapPhp?: number;
   gates: GateInfo[];
-  onOpenGateModal: (jobId: string, gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW") => void;
+  onOpenGateModal: (jobId: string, gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW") => void;
   onGateSubmit: (
     jobId: string,
-    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW",
+    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW",
     payload: GateReviewSubmission,
   ) => Promise<void> | void;
   onRetryStage?: (jobId: string) => Promise<void> | void;
@@ -126,7 +131,9 @@ export interface OfficeFloorViewProps {
     skillHistory?: SkillHistoryItem[];
     latestOutput?: string;
     parsedScript?: Script | null;
+    parsedPePlan?: PeEpisodePlan | null;
     parsedArtPlan?: ArtPlan | null;
+    parsedPePartsSheet?: PePartsSheet | null;
     parsedSocial?: Social | null;
     jobError?: string | null;
     artifacts?: JobArtifactsBundle;
@@ -148,17 +155,37 @@ const PIPELINE_STEPS = [
   { key: "DONE", label: "Post" },
 ];
 
+/** The pixel floor has three gate doors; the Pocket Engineer clip gate lights the Gate 2 door. */
+function canvasGates(gates: GateInfo[]) {
+  const clipWaiting = gates.some((g) => g.name === "CLIP_REVIEW" && g.isWaiting);
+  return gates
+    .filter((g): g is GateInfo & { name: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" } => g.name !== "CLIP_REVIEW")
+    .map((g) => (g.name === "KEYFRAME_REVIEW" && clipWaiting ? { ...g, isWaiting: true } : g));
+}
+
+/** Extra inspector tabs for Pocket Engineer jobs: Dan PARTS, Eve EDIT KIT + EXPORT CHECK, Kai CLIPS (credits). */
+function peRoleTabs(role: string, mode?: string): readonly ("parts" | "kit" | "export" | "clips")[] {
+  if (mode !== "pocket-engineer") return [];
+  if (role === "artDirector") return ["parts"];
+  if (role === "editor") return ["kit", "export"];
+  if (role === "animator") return ["clips"];
+  return [];
+}
+
 function stepIndexForState(state?: string): number {
   if (!state) return -1;
   const map: Record<string, number> = {
     BRIEFED: 0,
     SCRIPTING: 1,
     SCRIPT_REVIEW: 2,
+    ANATOMY: 3,
     ART_PLANNING: 3,
     VOICING: 4,
     ILLUSTRATING: 4,
     KEYFRAME_REVIEW: 5,
     ANIMATING: 6,
+    CLIP_REVIEW: 6,
+    AWAITING_EDIT: 6,
     EDITING: 6,
     FINAL_REVIEW: 7,
     SOCIAL: 8,
@@ -178,7 +205,7 @@ export function OfficeFloorView({
   isPaused = false,
   fxUsdPhp = 58,
   budgetMtdPhp = 0,
-  budgetCapPhp = 6000,
+  budgetCapPhp = 5000,
   gates,
   onOpenGateModal,
   onGateSubmit,
@@ -189,7 +216,7 @@ export function OfficeFloorView({
   inspectorData,
 }: OfficeFloorViewProps) {
   const [isInspectorCollapsed, setIsInspectorCollapsed] = useState(false);
-  const [inspectorTab, setInspectorTab] = useState<"skill" | "output" | "logs" | "cost">("skill");
+  const [inspectorTab, setInspectorTab] = useState<"skill" | "output" | "logs" | "cost" | "parts" | "kit" | "export" | "clips">("skill");
   const [editedPrompt, setEditedPrompt] = useState("");
   const [versionNote, setVersionNote] = useState("");
   const [savingSkill, setSavingSkill] = useState(false);
@@ -225,6 +252,37 @@ export function OfficeFloorView({
   const renderRoleOutput = () => {
     const arts = inspectorData?.artifacts;
     const role = activeEmp.id;
+
+    if (role === "artDirector" && inspectorData?.parsedPePartsSheet && !inspectorData?.parsedArtPlan) {
+      const sheet = inspectorData.parsedPePartsSheet;
+      return (
+        <div className="space-y-2" data-testid="pe-parts-sheet">
+          <div className="p-2 bg-surface-container border border-[#272a3b] rounded">
+            <div className="text-[10px] text-outline uppercase">Parts sheet · {sheet.machine}</div>
+            <div className="text-[10px] text-on-surface-variant">{sheet.parts.length} parts verified against the real machine</div>
+          </div>
+          {sheet.parts.map((p) => (
+            <div key={p.id} className="p-2 bg-surface-container-lowest border border-[#272a3b] rounded space-y-0.5">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="text-primary font-bold">{p.name} <span className="text-outline">({p.id})</span></span>
+                <span className="text-secondary">{p.material}</span>
+              </div>
+              <div className="text-[11px] text-on-surface">{p.whereItSits}</div>
+              {p.connectsTo.length > 0 && <div className="text-[10px] text-outline">connects to {p.connectsTo.join(", ")}</div>}
+            </div>
+          ))}
+          {sheet.mustNotDraw.length > 0 && (
+            <div className="p-2 bg-error-container/20 border border-error/40 rounded text-[10px]">
+              <div className="text-error font-bold uppercase">Must never be drawn</div>
+              {sheet.mustNotDraw.map((m) => <div key={m} className="text-on-surface">{m}</div>)}
+            </div>
+          )}
+          {sheet.simplifications.length > 0 && (
+            <div className="text-[10px] text-outline">Simplifications: {sheet.simplifications.join(" · ")}</div>
+          )}
+        </div>
+      );
+    }
 
     if (role === "artDirector" && inspectorData?.parsedArtPlan) {
       const art = inspectorData.parsedArtPlan;
@@ -329,15 +387,23 @@ export function OfficeFloorView({
       );
     }
 
+    // Pocket Engineer: Eve waits for the CapCut export (drag-drop here)
+    if (role === "editor" && activeJob?.state === "AWAITING_EDIT") {
+      return <PeExportPanel jobId={activeJob.id} compact />;
+    }
+
     if (role === "voiceActor") {
       if (activeJob) {
         return (
-          <VoiceCaptionInspector
-            jobId={activeJob.id}
-            voiceoverArtifactId={arts?.voiceoverId}
-            voiceTakes={arts?.voice}
-            fxUsdPhp={fxUsdPhp}
-          />
+          <div className="space-y-3">
+            <PeVoicePanel jobId={activeJob.id} />
+            <VoiceCaptionInspector
+              jobId={activeJob.id}
+              voiceoverArtifactId={arts?.voiceoverId}
+              voiceTakes={arts?.voice}
+              fxUsdPhp={fxUsdPhp}
+            />
+          </div>
         );
       }
       if (arts && arts.voice.length > 0) {
@@ -506,7 +572,7 @@ export function OfficeFloorView({
         <div className="flex-1 min-h-0 min-w-0 p-1 bg-[#0b0d19] flex flex-col overflow-hidden">
           <PixelOfficeCanvas
             employees={employees}
-            gates={gates}
+            gates={canvasGates(gates)}
             selectedEmployee={selectedEmployee}
             activeJobId={activeJob?.id}
             activeJobState={activeJob?.state}
@@ -624,7 +690,7 @@ export function OfficeFloorView({
         </div>
 
         <div className="flex border-b border-[#272a3b] bg-surface-container-lowest shrink-0">
-          {(["skill", "output", "logs", "cost"] as const).map((t) => (
+          {([...(["skill", "output", "logs", "cost"] as const), ...peRoleTabs(activeEmp.id, activeJob?.mode)] as const).map((t) => (
             <button
               key={t}
               onClick={() => setInspectorTab(t)}
@@ -718,6 +784,7 @@ export function OfficeFloorView({
                 jobTitle={activeJob?.title ?? "Active Reel"}
                 gate={waitingGate.name}
                 script={inspectorData?.parsedScript}
+                pePlan={inspectorData?.parsedPePlan}
                 keyframes={inspectorData?.artifacts?.keyframes}
                 gateHistory={inspectorData?.gateHistory}
                 compact
@@ -814,6 +881,12 @@ export function OfficeFloorView({
               )}
             </div>
           )}
+
+          {inspectorTab === "parts" && inspectorData?.parsedPePartsSheet && <PePartsSheetView sheet={inspectorData.parsedPePartsSheet} />}
+          {inspectorTab === "parts" && !inspectorData?.parsedPePartsSheet && <div className="text-label-xs text-outline">The parts sheet appears after Gate 1.</div>}
+          {inspectorTab === "kit" && activeJob && <PeEditKitPanel jobId={activeJob.id} />}
+          {inspectorTab === "export" && activeJob && <PeExportPanel jobId={activeJob.id} />}
+          {inspectorTab === "clips" && activeJob && <PeClipCredits jobId={activeJob.id} />}
 
           {inspectorTab === "output" && (
             <div className="space-y-2">

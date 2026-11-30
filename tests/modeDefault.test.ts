@@ -5,10 +5,12 @@ import { describe, expect, it } from "vitest";
 const read = (p: string) => readFileSync(path.join(process.cwd(), p), "utf8");
 
 describe("New Reel mode default + job card badge", () => {
-  it("defaults New Reel to Build-Up Explainer with 72s target and keeps Standard selectable", () => {
+  it("defaults New Reel to Pocket Engineer (58s) and keeps Standard and Build-Up selectable behind a Legacy toggle", () => {
     const src = read("src/components/layout/NewReelModal.tsx");
-    expect(src).toMatch(/useState<"standard" \| "build-up">\("build-up"\)/);
-    expect(src).toMatch(/useState\(72\)/);
+    expect(src).toMatch(/useState<"standard" \| "build-up" \| "pocket-engineer">\("pocket-engineer"\)/);
+    expect(src).toMatch(/useState\(58\)/);
+    expect(src).toContain('data-testid="legacy-toggle"');
+    expect(src).toContain('handleModeChange("build-up")');
     expect(src).toContain('handleModeChange("standard")');
   });
 

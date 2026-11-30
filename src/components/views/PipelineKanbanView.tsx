@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import type { GateDecisionItem } from "@/components/gates/GateReviewPanel";
 import { DiodeChip } from "@/components/ui/DiodeChip";
 import { MechanicalButton } from "@/components/ui/MechanicalButton";
+import { PeBatchLane } from "@/components/views/PeBatchLane";
 
 export interface KanbanJob {
   id: string;
@@ -15,6 +16,8 @@ export interface KanbanJob {
   error?: string;
   createdAt: string;
   mode?: string;
+  /** Pocket Engineer: "Ep N · machine" */
+  episodeLabel?: string;
   gates?: GateDecisionItem[];
 }
 
@@ -24,11 +27,11 @@ export interface PipelineKanbanViewProps {
   selectedJobId?: string | null;
   onApproveGate: (
     jobId: string,
-    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW",
+    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW",
     decision: "approved" | "request_changes" | "rejected",
     comment?: string,
   ) => void;
-  onOpenGateModal: (jobId: string, gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW") => void;
+  onOpenGateModal: (jobId: string, gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW") => void;
   onRetryStage: (jobId: string) => void;
   onOpenNewReelModal: () => void;
 }
@@ -45,16 +48,19 @@ export function PipelineKanbanView({
   const [filter, setFilter] = useState<"all" | "approval" | "errors" | "rejected" | "progress" | "posted">("all");
   const [search, setSearch] = useState("");
 
-  const columns: { state: string; label: string; role: string; gate?: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" }[] = [
+  const columns: { state: string; label: string; role: string; gate?: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW" }[] = [
     { state: "BRIEFED", label: "Idea", role: "PRODUCER" },
     { state: "SCRIPTING", label: "Script", role: "SCRIPTWRITER" },
     { state: "SCRIPT_REVIEW", label: "Script Review", role: "HUMAN GATE", gate: "SCRIPT_REVIEW" },
+    { state: "ANATOMY", label: "Anatomy", role: "ART DIRECTOR" },
     { state: "ART_PLANNING", label: "Art", role: "ART DIRECTOR" },
     { state: "ILLUSTRATING", label: "Illustrate", role: "ILLUSTRATOR" },
     { state: "KEYFRAME_REVIEW", label: "Keyframe Review", role: "HUMAN GATE", gate: "KEYFRAME_REVIEW" },
     { state: "VOICING", label: "Voice", role: "VOICE ACTOR" },
     { state: "ANIMATING", label: "Animation", role: "ANIMATOR" },
+    { state: "CLIP_REVIEW", label: "Clip Review", role: "HUMAN GATE", gate: "CLIP_REVIEW" },
     { state: "EDITING", label: "Editing", role: "EDITOR" },
+    { state: "AWAITING_EDIT", label: "Awaiting CapCut", role: "YOU (CAPCUT)" },
     { state: "FINAL_VIDEO_REVIEW", label: "Video Critic", role: "AUTO GATE" },
     { state: "FINAL_REVIEW", label: "Final Review", role: "HUMAN GATE", gate: "FINAL_REVIEW" },
     { state: "NEEDS_HUMAN_REVIEW", label: "Needs Human", role: "ESCALATED" },
@@ -91,6 +97,9 @@ export function PipelineKanbanView({
 
   return (
     <div className="flex flex-col w-full h-full min-h-0 min-w-0 gap-3 overflow-hidden">
+      {/* Pocket Engineer weekly batch swimlane (renders nothing until a batch exists) */}
+      <PeBatchLane />
+
       {/* Top Filter and Search Bar */}
       <div className="flex items-center justify-between px-4 py-2 bg-surface-container-low border border-[#272a3b] rounded shrink-0">
         <div className="flex items-center gap-3">
@@ -176,7 +185,7 @@ export function PipelineKanbanView({
                       }`}
                     >
                       <div className="flex items-center justify-between text-label-xs font-mono text-outline mb-1">
-                        <span>#{job.id.slice(0, 6)}<span data-testid="job-mode-badge" className={`ml-1 px-1 rounded border font-bold uppercase ${job.mode === "build-up" ? "border-primary text-primary" : "border-outline text-on-surface-variant"}`}>{job.mode === "build-up" ? "Build-Up" : "Standard"}</span></span>
+                        <span>#{job.id.slice(0, 6)}<span data-testid="job-mode-badge" className={`ml-1 px-1 rounded border font-bold uppercase ${job.mode === "build-up" || job.mode === "pocket-engineer" ? "border-primary text-primary" : "border-outline text-on-surface-variant"}`}>{job.mode === "pocket-engineer" ? "Pocket Eng." : job.mode === "build-up" ? "Build-Up" : "Standard"}</span></span>
                         <span className="text-primary font-bold">₱{job.costEstPhp} est.</span>
                       </div>
 
@@ -191,7 +200,7 @@ export function PipelineKanbanView({
                       )}
 
                       <div className="font-headline font-bold text-label-md text-on-surface line-clamp-2 mb-2">
-                        {job.title}
+                        {job.episodeLabel ? <span className="text-primary mr-1" data-testid="job-episode-label">{job.episodeLabel} ·</span> : null}{job.title}
                       </div>
 
                       <div className="w-full h-1 bg-surface-container-lowest rounded overflow-hidden mb-2">

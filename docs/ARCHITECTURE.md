@@ -4,6 +4,39 @@
 
 ---
 
+## 0. Pocket Engineer pipeline (default mode)
+
+The default brief mode is `pocket-engineer`: one everyday machine per episode, a 55-60 s vertical 3D cutaway reel, 10 shots, about 130 words. The legacy `standard` and `build-up` modes below are unchanged and still selectable (collapsed under "Legacy modes" in the New Reel dialog). New code lives in `src/server/pipeline/pocketEngineer/`; `stateMachine.ts` only calls into it.
+
+```mermaid
+stateDiagram-v2
+    [*] --> BRIEFED: Pip picks the machine (60-day rule)
+    BRIEFED --> SCRIPTING: Sam writes 10 shots + narration sync check
+    SCRIPTING --> SCRIPT_REVIEW: Gate 1 (shot table, Images used)
+    SCRIPT_REVIEW --> ANATOMY: approved
+    ANATOMY --> ART_PLANNING: Dan's parts sheet
+    ART_PLANNING --> ILLUSTRATING: prompts (master style + shot + avoid line), lint
+    ILLUSTRATING --> KEYFRAME_REVIEW: Mia's ~16 stills, automated image review, Gate 2
+    KEYFRAME_REVIEW --> ANIMATING: approved
+    ANIMATING --> CLIP_REVIEW: Kai: hero clips only, 1 stricter retry, hard-cut fallback
+    CLIP_REVIEW --> VOICING: approved
+    VOICING --> EDITING: Vox: one take, shot timings
+    EDITING --> AWAITING_EDIT: Eve: CapCut edit kit + animatic
+    AWAITING_EDIT --> FINAL_REVIEW: CapCut export dropped, export QC
+    FINAL_REVIEW --> SOCIAL: Gate 3 approved
+    SOCIAL --> READY_TO_POST: Sol: post text, AI label, daily slot, bundle
+    READY_TO_POST --> DONE
+    DONE --> [*]
+```
+
+- **Human gates:** Gate 1 `SCRIPT_REVIEW`, Gate 2 `KEYFRAME_REVIEW`, `CLIP_REVIEW`, Gate 3 `FINAL_REVIEW` (the CapCut export). `AWAITING_EDIT` is a wait for you, not a gate. The pixel floor has three doors, so the clip gate lights the Gate 2 door.
+- **No fallbacks that change the look or the voice:** Veo / Ken Burns are not used for clips (the fallback is a free CapCut hard cut) and there is no Gemini TTS fallback (one ElevenLabs voice, always).
+- **Weekly batch:** Sunday, Pip proposes 10 machines and you pick 7. Each step (Plans, Stills, Clips, Voice + edit kit, Schedule) is a batch action that starts or resumes every job that is ready for it. Vidu clips run one job at a time; the schedule step runs in episode order so the daily slots are in order. Batches live in the `Setting` table (`pe_batches`), no migration needed.
+- **Budget:** cap PHP 5,000 per month including the fixed subscription lines (CapCut, ElevenLabs Starter, optional Gemini), booked on the 1st (Manila). Vidu is tracked in credits (about 18 per 720p clip). At 80% the "draft tier" means no 1080p Vidu and no clip retries.
+- **Files:** the job folder under `DATA_DIR/jobs/<id>` holds the working copies; `PE_OUTPUT_ROOT\Episode N <machine>\` holds `images`, `animated clips`, `audio`, `export`, the edit sheet, the checklist, `post.txt` and `post-pack.zip`.
+
+---
+
 ## 1. Pipeline State Machine & Human Gates
 
 The pipeline progresses sequentially through 8 employee desks separated by 3 human approval gates.
@@ -53,7 +86,7 @@ stateDiagram-v2
     DONE --> [*]
 
     state PAUSED_BUDGET {
-        [*] --> BudgetLock: Cap Reached (₱6,000 / 80%)
+        [*] --> BudgetLock: Cap Reached (₱5,000 / 80%)
         BudgetLock --> [*]: Resume with Draft Tier / Raise Cap
     }
     

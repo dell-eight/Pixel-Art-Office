@@ -2,6 +2,7 @@
  * Stage names and State machine states.
  * States:
  * BRIEFED -> SCRIPTING -> SCRIPT_REVIEW (human gate) -> parallel [ART_PLANNING -> ILLUSTRATING -> KEYFRAME_REVIEW (human gate)] and [VOICING] -> ANIMATING -> EDITING -> SOCIAL -> READY_TO_POST -> DONE
+ * Pocket Engineer mode inserts ANATOMY (Dan researches the real machine) between SCRIPT_REVIEW and ART_PLANNING.
  * Plus: ERROR, PAUSED_BUDGET
  */
 
@@ -9,11 +10,14 @@ export const JOB_STATES = [
   "BRIEFED",
   "SCRIPTING",
   "SCRIPT_REVIEW",
+  "ANATOMY",
   "ART_PLANNING",
   "ILLUSTRATING",
   "KEYFRAME_REVIEW",
   "VOICING",
   "ANIMATING",
+  "CLIP_REVIEW",
+  "AWAITING_EDIT",
   "EDITING",
   "FINAL_REVIEW",
   "FINAL_VIDEO_REVIEW",
@@ -28,7 +32,7 @@ export const JOB_STATES = [
 
 export type JobState = (typeof JOB_STATES)[number];
 
-export const GATES = ["SCRIPT_REVIEW", "KEYFRAME_REVIEW", "FINAL_REVIEW"] as const;
+export const GATES = ["SCRIPT_REVIEW", "KEYFRAME_REVIEW", "FINAL_REVIEW", "CLIP_REVIEW"] as const;
 export type GateName = (typeof GATES)[number];
 export type GateDecisionKind = "approved" | "request_changes" | "rejected";
 

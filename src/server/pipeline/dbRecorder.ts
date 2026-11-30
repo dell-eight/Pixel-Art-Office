@@ -1,3 +1,4 @@
+import { PE_CREDITS_MODEL_SUFFIX } from "@/shared/peBudget";
 import type { PrismaClient } from "@prisma/client";
 import { env } from "@/server/env";
 import type { Role } from "@/shared/roster";
@@ -165,7 +166,7 @@ export class DbRecorder implements Recorder {
     });
   }
 
-  async gateWaiting(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW", message?: string) {
+  async gateWaiting(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW", message?: string) {
     emitStudioEvent({
       type: "gate:waiting",
       jobId: this.jobId,
@@ -210,7 +211,7 @@ export class DbRecorder implements Recorder {
     return { status: run.status, outputJson: run.outputJson };
   }
 
-  async getGateDecision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<GateDecisionRecord> {
+  async getGateDecision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW"): Promise<GateDecisionRecord> {
     const dec = await this.db.gateDecision.findFirst({
       where: { jobId: this.jobId, gate },
       orderBy: { createdAt: "desc" },
@@ -238,7 +239,7 @@ export class DbRecorder implements Recorder {
     return { decision: "waiting" };
   }
 
-  async getLatestRevision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<RevisionRequest | null> {
+  async getLatestRevision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW"): Promise<RevisionRequest | null> {
     const rev = await this.db.gateDecision.findFirst({
       where: { jobId: this.jobId, gate, decision: "request_changes" },
       orderBy: { createdAt: "desc" },
@@ -251,6 +252,42 @@ export class DbRecorder implements Recorder {
       frameIndex,
       targetStage,
     };
+  }
+
+  async reservePostSlot(pick: (taken: string[]) => string): Promise<string> {
+    const key = "pe_post_slots";
+    const row = await this.db.setting.findUnique({ where: { key } });
+    let slots: Record<string, string> = {};
+    try {
+      slots = row ? (JSON.parse(row.valueJson) as Record<string, string>) : {};
+    } catch {
+      slots = {};
+    }
+    if (slots[this.jobId]) return slots[this.jobId];
+    const slot = pick(Object.entries(slots).filter(([id]) => id !== this.jobId).map(([, iso]) => iso));
+    slots[this.jobId] = slot;
+    await this.db.setting.upsert({ where: { key }, update: { valueJson: JSON.stringify(slots) }, create: { key, valueJson: JSON.stringify(slots) } });
+    return slot;
+  }
+
+  async getRecentTopics(days: number): Promise<string[]> {
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const jobs = await this.db.job.findMany({
+      where: { createdAt: { gte: since }, id: { not: this.jobId }, state: { notIn: ["REJECTED", "ERROR"] } },
+      select: { title: true, briefJson: true },
+    });
+    const out = new Set<string>();
+    for (const j of jobs) {
+      let machine: string | undefined;
+      try {
+        const b = JSON.parse(j.briefJson);
+        if (b?.mode === "pocket-engineer" && typeof b.machine === "string") machine = b.machine;
+      } catch {
+        // ignore unparsable brief
+      }
+      out.add(machine ?? j.title);
+    }
+    return [...out];
   }
 
   checkBudget = async (estUsd: number): Promise<void> => {
@@ -280,7 +317,9 @@ export class DbRecorder implements Recorder {
     }
     const modelToRecord = entry.voiceId
       ? `${entry.model} (${entry.voiceId})`
-      : entry.model;
+      : entry.unit === "credits"
+        ? `${entry.model}${PE_CREDITS_MODEL_SUFFIX}` // the ledger has no unit column: this marks units as Vidu credits
+        : entry.model;
     await this.db.ledgerEntry.create({
       data: {
         jobId: this.jobId,

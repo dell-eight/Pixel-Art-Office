@@ -30,11 +30,14 @@ export const STAGE_TO_ROLE: Record<string, Role> = {
   BRIEFED: "producer",
   SCRIPTING: "scriptwriter",
   SCRIPT_REVIEW: "scriptwriter",
+  ANATOMY: "artDirector",
   ART_PLANNING: "artDirector",
   ILLUSTRATING: "illustrator",
   KEYFRAME_REVIEW: "illustrator",
   VOICING: "voiceActor",
   ANIMATING: "animator",
+  CLIP_REVIEW: "animator",
+  AWAITING_EDIT: "editor",
   EDITING: "editor",
   FINAL_REVIEW: "editor",
   FINAL_VIDEO_REVIEW: "editor",
@@ -132,7 +135,7 @@ export function reconcileJobActivity(
     };
   }
 
-  if (["SCRIPT_REVIEW", "KEYFRAME_REVIEW", "FINAL_REVIEW"].includes(job.state)) {
+  if (["SCRIPT_REVIEW", "KEYFRAME_REVIEW", "FINAL_REVIEW", "CLIP_REVIEW"].includes(job.state)) {
     const gateRole = STAGE_TO_ROLE[job.state];
     if (gateRole) {
       activity[gateRole] = {

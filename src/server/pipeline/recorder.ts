@@ -19,7 +19,7 @@ export interface RevisionRequest {
  * Gate check provider interface: returns whether a gate is approved, request_changes, rejected, or waiting.
  */
 export interface GateChecker {
-  checkGate(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<GateDecisionRecord>;
+  checkGate(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW"): Promise<GateDecisionRecord>;
 }
 
 export interface CachedStageRun {
@@ -34,7 +34,7 @@ export interface RecordedStudioEvent {
   progress?: number;
   fromDesk?: string;
   toDesk?: string;
-  gate?: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW";
+  gate?: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW";
   message?: string;
 }
 
@@ -80,12 +80,16 @@ export interface Recorder {
   stageProgress?(stage: string, employee: Role, progress: number, message?: string): Promise<void>;
   stageEnd(runId: string, status: "done" | "error", output?: unknown, error?: string): Promise<void>;
   handoff?(fromDesk: string, toDesk: string, message?: string): Promise<void>;
-  gateWaiting?(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW", message?: string): Promise<void>;
+  gateWaiting?(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW", message?: string): Promise<void>;
   artifact(kind: string, filePath: string, mime: string, meta?: unknown): Promise<void>;
   log(level: "info" | "warn" | "error", employee: Role | null, message: string, data?: unknown): Promise<void>;
   findCachedRun?(stage: string, inputHash: string, opts?: { sameJobOnly?: boolean }): Promise<CachedStageRun | null>;
-  getGateDecision?(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<GateDecisionRecord>;
-  getLatestRevision?(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<RevisionRequest | null>;
+  getGateDecision?(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW"): Promise<GateDecisionRecord>;
+  getLatestRevision?(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW"): Promise<RevisionRequest | null>;
+  /** Pocket Engineer: machines/topics of other jobs created in the last `days` days (the 60-day repeat rule). */
+  getRecentTopics?(days: number): Promise<string[]>;
+  /** Pocket Engineer: get-or-create this job's daily post slot. `pick` receives the slots other jobs already hold. */
+  reservePostSlot?(pick: (taken: string[]) => string): Promise<string>;
   checkBudget?(estUsd: number): Promise<void>;
   shouldUseDraftTier?(): Promise<boolean>;
   recordCost?(entry: RecordedCostEntry): Promise<void>;
@@ -97,11 +101,12 @@ export class ConsoleRecorder implements Recorder {
   private cache = new Map<string, CachedStageRun>();
   private runMeta = new Map<string, { stage: string; employee: Role; inputHash: string }>();
   private gateHistory: Record<
-    "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW",
+    "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW",
     Array<{ id: string; decision: "approved" | "request_changes" | "rejected"; comment?: string; frameIndex?: number; targetStage?: "script" | "keyframe" | "voice" | "shot" }>
   > = {
     SCRIPT_REVIEW: [],
     KEYFRAME_REVIEW: [],
+    CLIP_REVIEW: [],
     FINAL_REVIEW: [],
   };
   private budgetCapPhp?: number;
@@ -111,6 +116,9 @@ export class ConsoleRecorder implements Recorder {
   public forceDraftTier: boolean;
   public perReelSoftCapPhp?: number;
   public reelEstimatedPhp?: number;
+  /** job key -> reserved post slot; share one Map between recorders to schedule several jobs without clashes */
+  public slotRegistry = new Map<string, string>();
+  private readonly slotKey = `console-${Math.random().toString(16).slice(2)}`;
   public readonly events: RecordedStudioEvent[] = [];
   public readonly ledger: RecordedCostEntry[] = [];
 
@@ -136,7 +144,7 @@ export class ConsoleRecorder implements Recorder {
   }
 
   setGateDecision(
-    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW",
+    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW",
     decision: "approved" | "request_changes" | "rejected",
     comment?: string,
     frameIndex?: number,
@@ -149,6 +157,14 @@ export class ConsoleRecorder implements Recorder {
       frameIndex,
       targetStage,
     });
+  }
+
+  async reservePostSlot(pick: (taken: string[]) => string): Promise<string> {
+    const existing = this.slotRegistry.get(this.slotKey);
+    if (existing) return existing;
+    const slot = pick([...this.slotRegistry.values()]);
+    this.slotRegistry.set(this.slotKey, slot);
+    return slot;
   }
 
   async setState(state: string, error?: string) {
@@ -190,7 +206,7 @@ export class ConsoleRecorder implements Recorder {
     this.events.push({ kind: "handoff", fromDesk, toDesk, message });
   }
 
-  async gateWaiting(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW", message?: string) {
+  async gateWaiting(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW", message?: string) {
     this.events.push({ kind: "gate:waiting", gate, message: message ?? `Waiting at ${gate}` });
   }
 
@@ -207,7 +223,7 @@ export class ConsoleRecorder implements Recorder {
     return this.cache.get(`${stage}:${inputHash}`) ?? null;
   }
 
-  async getGateDecision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<GateDecisionRecord> {
+  async getGateDecision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW"): Promise<GateDecisionRecord> {
     const history = this.gateHistory[gate];
     const latest = history.at(-1);
     if (latest) return latest;
@@ -217,7 +233,7 @@ export class ConsoleRecorder implements Recorder {
     return { decision: "waiting" };
   }
 
-  async getLatestRevision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW"): Promise<RevisionRequest | null> {
+  async getLatestRevision(gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW"): Promise<RevisionRequest | null> {
     const history = this.gateHistory[gate];
     for (let i = history.length - 1; i >= 0; i--) {
       const h = history[i];

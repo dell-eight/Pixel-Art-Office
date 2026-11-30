@@ -26,6 +26,8 @@ import {
   type SkillHistoryItem,
 } from "@/components/views/OfficeFloorView";
 import { PipelineKanbanView, type KanbanJob } from "@/components/views/PipelineKanbanView";
+import { NewWeekModal } from "@/components/layout/NewWeekModal";
+import { peEpisodeLabel } from "@/shared/peLabel";
 import { ContentCalendarView } from "@/components/views/ContentCalendarView";
 import { SettingsView } from "@/components/views/SettingsView";
 import { StaffRosterView, type StaffMember } from "@/components/views/StaffRosterView";
@@ -34,13 +36,14 @@ import type { StudioEvent } from "@/server/pipeline/events";
 import { EMPLOYEE_CHECKLISTS } from "@/shared/checklists";
 import { ROLE_DESK_CODE, ROSTER, type EmployeeStatus, type Role } from "@/shared/roster";
 import { reconcileJobActivity } from "@/shared/jobResync";
-import type { ArtPlan, Script, Social } from "@/shared/schemas";
+import { PeEpisodePlanSchema, PePartsSheetSchema, type ArtPlan, type PeEpisodePlan, type PePartsSheet, type Script, type Social } from "@/shared/schemas";
 
 interface RawJobRecord {
   id: string;
   title: string;
   state: string;
   mode?: string;
+  briefJson?: string | null;
   error?: string | null;
   createdAt: string;
   stageRuns?: {
@@ -180,6 +183,67 @@ function buildJobArtifacts(job?: RawJobRecord | null): JobArtifactsBundle {
   };
 }
 
+/** Latest done SCRIPTING run that is a Pocket Engineer episode plan (the standard pipeline may add a legacy script run after it). */
+function parsePePlan(job: RawJobRecord | null | undefined): PeEpisodePlan | null {
+  const runs = (job?.stageRuns ?? []).filter((sr) => sr.stage === "SCRIPTING" && sr.status === "done" && sr.outputJson);
+  for (let i = runs.length - 1; i >= 0; i--) {
+    try {
+      const parsed = PeEpisodePlanSchema.safeParse(JSON.parse(runs[i].outputJson as string));
+      if (parsed.success) return parsed.data;
+    } catch {
+      // ignore
+    }
+  }
+  return null;
+}
+
+/** First done SCRIPTING run that is a legacy beat script (skips Pocket Engineer plans, which have no beats). */
+function parseLegacyScript(job: RawJobRecord | null | undefined): Script | null {
+  for (const sr of job?.stageRuns ?? []) {
+    if (sr.stage !== "SCRIPTING" || sr.status !== "done" || !sr.outputJson) continue;
+    try {
+      const parsed = JSON.parse(sr.outputJson);
+      if (Array.isArray(parsed?.beats)) return parsed as Script;
+    } catch {
+      // ignore
+    }
+  }
+  return null;
+}
+
+/** Latest ANATOMY output: the verified parts sheet (Pocket Engineer). */
+function parsePePartsSheet(job: RawJobRecord | null | undefined): PePartsSheet | null {
+  const runs = (job?.stageRuns ?? []).filter((sr) => sr.stage === "ANATOMY" && sr.status === "done" && sr.outputJson);
+  for (let i = runs.length - 1; i >= 0; i--) {
+    try {
+      const parsed = PePartsSheetSchema.safeParse(JSON.parse(runs[i].outputJson as string));
+      if (parsed.success) return parsed.data;
+    } catch {
+      // ignore
+    }
+  }
+  return null;
+}
+
+/** First ART_PLANNING run that is a legacy art plan (Pocket Engineer runs output an episode plan instead). */
+function parseLegacyArtPlan(job: RawJobRecord | null | undefined): ArtPlan | null {
+  for (const sr of job?.stageRuns ?? []) {
+    if (sr.stage !== "ART_PLANNING" || sr.status !== "done" || !sr.outputJson) continue;
+    try {
+      const parsed = JSON.parse(sr.outputJson);
+      if (parsed?.styleBible) return parsed as ArtPlan;
+    } catch {
+      // ignore
+    }
+  }
+  return null;
+}
+
+/** The employee who owns each human gate (drives the desk bubble). */
+function gateOwner(gate?: string): Role {
+  return gate === "FINAL_REVIEW" ? "editor" : gate === "CLIP_REVIEW" ? "animator" : gate === "KEYFRAME_REVIEW" ? "illustrator" : "scriptwriter";
+}
+
 function parseStageJson<T>(job: RawJobRecord | null | undefined, stage: string): T | null {
   const run = job?.stageRuns?.find((sr) => sr.stage === stage && sr.status === "done" && sr.outputJson);
   if (!run?.outputJson) return null;
@@ -195,6 +259,7 @@ export default function AppStudio() {
   const [isPaused, setIsPaused] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [isNewReelOpen, setIsNewReelOpen] = useState(false);
+  const [isNewWeekOpen, setIsNewWeekOpen] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<Role>("producer");
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
 
@@ -211,7 +276,7 @@ export default function AppStudio() {
   }, []);
   const [gateModal, setGateModal] = useState<{
     jobId: string;
-    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW";
+    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW";
   } | null>(null);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -247,7 +312,7 @@ export default function AppStudio() {
 
   const [selectedStats, setSelectedStats] = useState<EmployeeStatsData | undefined>(undefined);
   const [budgetData, setBudgetData] = useState({
-    budgetCapPhp: 6000,
+    budgetCapPhp: 5000,
     fxUsdPhp: 58,
     mtdPhp: 0,
     mtdUsd: 0,
@@ -274,7 +339,7 @@ export default function AppStudio() {
   });
   const [settingsData, setSettingsData] = useState({
     mockMode: true,
-    budgetCapPhp: 6000,
+    budgetCapPhp: 5000,
     fxUsdPhp: 58,
     fxLastUpdated: null as string | null,
     enforceDraftAt80: true,
@@ -333,6 +398,7 @@ export default function AppStudio() {
             error: j.error ?? undefined,
             createdAt: j.createdAt,
             mode: j.mode ?? "standard",
+            episodeLabel: peEpisodeLabel(j.briefJson) ?? undefined,
             gates: j.gates,
           };
         });
@@ -367,7 +433,7 @@ export default function AppStudio() {
       if (res.ok) {
         const b = await res.json();
         setBudgetData({
-          budgetCapPhp: b.budgetCapPhp || 6000,
+          budgetCapPhp: b.budgetCapPhp || 5000,
           fxUsdPhp: b.fxUsdPhp || 58,
           mtdPhp: b.mtdPhp || 0,
           mtdUsd: b.mtdUsd || 0,
@@ -635,12 +701,7 @@ export default function AppStudio() {
             } else if (ev.type === "courier:handoff" && ev.fromDesk && ev.toDesk) {
               triggerCourierMove(ev.fromDesk, ev.toDesk, ev.message, ev.jobTitle || "Active Reel");
             } else if (ev.type === "gate:waiting") {
-              const gateRole: Role =
-                ev.gate === "FINAL_REVIEW"
-                  ? "editor"
-                  : ev.gate === "KEYFRAME_REVIEW"
-                    ? "illustrator"
-                    : "scriptwriter";
+              const gateRole: Role = gateOwner(ev.gate);
               setEmployeeActivity((prev) => ({
                 ...prev,
                 [gateRole]: { status: "waiting", progress: 100, stage: ev.gate, message: ev.message },
@@ -649,17 +710,12 @@ export default function AppStudio() {
               addToast(
                 "warning",
                 "Gate Waiting Approval",
-                `${ev.gate === "FINAL_REVIEW" ? "Gate 3: Final Cut" : ev.gate === "KEYFRAME_REVIEW" ? "Gate 2: Keyframes" : "Gate 1: Script"} is waiting for approval`,
+                `${ev.gate === "FINAL_REVIEW" ? "Gate 3: Final Cut" : ev.gate === "CLIP_REVIEW" ? "Clip Review" : ev.gate === "KEYFRAME_REVIEW" ? "Gate 2: Keyframes" : "Gate 1: Script"} is waiting for approval`,
               );
               refreshJobs();
             } else if (ev.type === "gate:resolved") {
               if (ev.gate) {
-                const gateRole: Role =
-                  ev.gate === "FINAL_REVIEW"
-                    ? "editor"
-                    : ev.gate === "KEYFRAME_REVIEW"
-                      ? "illustrator"
-                      : "scriptwriter";
+                const gateRole: Role = gateOwner(ev.gate);
                 setEmployeeActivity((prev) => ({
                   ...prev,
                   [gateRole]: { status: "done", progress: 100, stage: ev.gate, message: ev.message },
@@ -750,10 +806,16 @@ export default function AppStudio() {
         status = "waiting";
       } else if (activeJob.state === "KEYFRAME_REVIEW" && r.id === "illustrator") {
         status = "waiting";
+      } else if (activeJob.state === "CLIP_REVIEW" && r.id === "animator") {
+        status = "waiting";
+      } else if (activeJob.state === "AWAITING_EDIT" && r.id === "editor") {
+        status = "waiting";
+        taskMessage = "Edit kit ready — drop your CapCut export here.";
       } else if (!live) {
         if (
           (activeJob.state === "BRIEFED" && r.id === "producer") ||
           (activeJob.state === "SCRIPTING" && r.id === "scriptwriter") ||
+          (activeJob.state === "ANATOMY" && r.id === "artDirector") ||
           (activeJob.state === "ART_PLANNING" && r.id === "artDirector") ||
           (activeJob.state === "ILLUSTRATING" && r.id === "illustrator") ||
           (activeJob.state === "VOICING" && r.id === "voiceActor") ||
@@ -818,6 +880,12 @@ export default function AppStudio() {
       jobId: activeJob?.id ?? displayJob?.id,
     },
     {
+      name: "CLIP_REVIEW",
+      label: "Clip Review (Pocket Engineer)",
+      isWaiting: activeJob?.state === "CLIP_REVIEW",
+      jobId: activeJob?.id ?? displayJob?.id,
+    },
+    {
       name: "FINAL_REVIEW",
       label: "Gate 3: Final Cut Review",
       isWaiting: activeJob?.state === "FINAL_REVIEW",
@@ -827,7 +895,7 @@ export default function AppStudio() {
 
   const handleGateSubmit = async (
     jobId: string,
-    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW",
+    gate: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW",
     payload: GateReviewSubmission,
   ) => {
     const res = await fetch(`/api/jobs/${jobId}/approve`, {
@@ -840,8 +908,7 @@ export default function AppStudio() {
       throw new Error(err.error || "Gate update failed");
     }
     if (payload.decision === "approved") {
-      const gateRole: Role =
-        gate === "FINAL_REVIEW" ? "editor" : gate === "KEYFRAME_REVIEW" ? "illustrator" : "scriptwriter";
+      const gateRole: Role = gateOwner(gate);
       setEmployeeActivity((prev) => ({
         ...prev,
         [gateRole]: { status: "done", progress: 100, stage: gate },
@@ -999,7 +1066,7 @@ export default function AppStudio() {
     topic: string;
     targetSeconds: number;
     platforms: any[];
-    mode?: "standard" | "build-up";
+    mode?: "standard" | "build-up" | "pocket-engineer";
     forceDraftTier?: boolean;
   }) => {
     setEmployeeActivity({});
@@ -1075,8 +1142,10 @@ export default function AppStudio() {
     }
   }
 
-  const parsedScript = parseStageJson<Script>(activeRawJob, "SCRIPTING");
-  const parsedArtPlan = parseStageJson<ArtPlan>(activeRawJob, "ART_PLANNING");
+  const parsedScript = parseLegacyScript(activeRawJob);
+  const parsedPePlan = parsePePlan(activeRawJob);
+  const parsedArtPlan = parseLegacyArtPlan(activeRawJob);
+  const parsedPePartsSheet = parsePePartsSheet(activeRawJob);
   const parsedSocial = parseStageJson<Social>(activeRawJob, "SOCIAL");
   const activeArtifacts = buildJobArtifacts(activeRawJob);
 
@@ -1101,7 +1170,8 @@ export default function AppStudio() {
     ? rawJobs.find((j) => j.id === gateModal.jobId) ?? (activeRawJob?.id === gateModal.jobId ? activeRawJob : null)
     : null;
   const modalArtifacts = buildJobArtifacts(modalRawJob);
-  const modalScript = parseStageJson<Script>(modalRawJob, "SCRIPTING");
+  const modalScript = parseLegacyScript(modalRawJob);
+  const modalPePlan = parsePePlan(modalRawJob);
 
   const isFullPageScrollTab =
     activeTab === "settings" || activeTab === "budget-costs" || activeTab === "content-calendar";
@@ -1120,6 +1190,7 @@ export default function AppStudio() {
         isPaused={isPaused}
         onTogglePause={() => setIsPaused(!isPaused)}
         activeStage={activeJob?.state}
+        episodeLabel={displayJob?.episodeLabel}
         isMockMode={settingsData.mockMode}
         onResetDemo={confirmResetDemo}
         isResetting={isResetting}
@@ -1170,7 +1241,9 @@ export default function AppStudio() {
               skillHistory: selectedStaff?.skillHistory,
               latestOutput: formattedOutput,
               parsedScript,
+              parsedPePlan,
               parsedArtPlan,
+              parsedPePartsSheet,
               parsedSocial,
               jobError: activeRawJob?.error ?? null,
               artifacts: activeArtifacts,
@@ -1260,7 +1333,12 @@ export default function AppStudio() {
         isOpen={isNewReelOpen}
         onClose={() => setIsNewReelOpen(false)}
         onSubmit={handleCreateReel}
+        onNewWeek={() => {
+          setIsNewReelOpen(false);
+          setIsNewWeekOpen(true);
+        }}
       />
+      <NewWeekModal isOpen={isNewWeekOpen} onClose={() => setIsNewWeekOpen(false)} onCreated={() => void refreshJobs()} />
 
       {gateModal && (
         <GateReviewModal
@@ -1270,6 +1348,7 @@ export default function AppStudio() {
           jobTitle={modalRawJob?.title ?? "Reel Review"}
           gate={gateModal.gate}
           script={modalScript}
+          pePlan={modalPePlan}
           keyframes={modalArtifacts.keyframes}
           finalVideoArtifactId={modalArtifacts.finalVideoId || modalArtifacts.reelId}
           posterArtifactId={modalArtifacts.posterId || modalArtifacts.thumbnailId}
@@ -1300,11 +1379,14 @@ function calculateProgress(state: string): number {
     BRIEFED: 10,
     SCRIPTING: 20,
     SCRIPT_REVIEW: 30,
+    ANATOMY: 35,
     ART_PLANNING: 40,
     ILLUSTRATING: 50,
     KEYFRAME_REVIEW: 60,
     VOICING: 70,
     ANIMATING: 80,
+    CLIP_REVIEW: 85,
+    AWAITING_EDIT: 88,
     EDITING: 90,
     SOCIAL: 95,
     READY_TO_POST: 98,

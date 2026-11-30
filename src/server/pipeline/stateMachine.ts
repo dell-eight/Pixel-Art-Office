@@ -11,7 +11,7 @@ import { WATER_TOWER_SYSTEM } from "@/server/providers/mock/waterTowerSystem";
 import { env } from "@/server/env";
 import { ffPath, runFfmpeg, runFfprobe } from "@/server/ffmpeg";
 import { providers } from "@/server/providers/registry";
-import { waitForVideo, type WordTimestamp } from "@/server/providers/types";
+import { waitForVideo, type VideoProvider, type WordTimestamp } from "@/server/providers/types";
 import type { Role } from "@/shared/roster";
 import { FLAT_CUTAWAY_NEGATIVE, FLAT_CUTAWAY_STYLE, STYLE_REF_IMAGE_PATH } from "@/shared/styleLock";
 import {
@@ -48,6 +48,12 @@ import { runCachedImageStep } from "./imageCache";
 import { runCachedTtsStep } from "./ttsCache";
 import { runCachedVideoStep } from "./videoCache";
 import { generateValidated, sha256 } from "./llm";
+import { runPeEpisodePlanning } from "./pocketEngineer/runEpisode";
+import { peClipSettings, runPeEpisodeClips } from "./pocketEngineer/clipsStage";
+import { peEditSettings, runPeEpisodeEdit } from "./pocketEngineer/editStage";
+import { pePostSettings, runPeEpisodePost } from "./pocketEngineer/postStage";
+import { peVoiceSettings, runPeEpisodeVoice } from "./pocketEngineer/voiceStage";
+import { peVisualSettings, runPeEpisodeVisuals } from "./pocketEngineer/visuals";
 import type { Recorder } from "./recorder";
 import { getEmployeeSkill, type LoadedSkill } from "./skills";
 import { REROLL_CAPS, type JobState } from "./types";
@@ -144,6 +150,25 @@ export interface PipelineOptions {
   runFinalCriticOverride?: typeof runFinalVideoCritic;
   /** Optional override path for team_feedback.jsonl (used in unit tests). */
   teamFeedbackLogPath?: string;
+  /** Pocket Engineer output root override (defaults to PE_OUTPUT_ROOT). */
+  peOutputRoot?: string;
+  /** Pocket Engineer video provider override (tests); default: mock in MOCK_MODE, otherwise Vidu only. */
+  peVideoProvider?: VideoProvider;
+  /** Pocket Engineer clip resolution (default 720p). 1080p also needs peApprove1080p. */
+  peClipResolution?: "720p" | "1080p";
+  peApprove1080p?: boolean;
+  /** Daily post slot override, "HH:mm" Asia/Manila (default PE_POST_TIME). */
+  pePostTime?: string;
+  /** Clock override for post scheduling (tests). */
+  peNow?: () => Date;
+  /** Pocket Engineer voice provider override (tests); default: mock in MOCK_MODE, otherwise ElevenLabs only. */
+  peTtsProvider?: import("@/server/providers/types").TtsProvider;
+  /** Render the rough-cut animatic.mp4 with the edit kit (default true). */
+  peAnimatic?: boolean;
+  /** Run the vision caption check on the export (default true). */
+  peExportVisionQc?: boolean;
+  /** Replace the automated clip review (tests). */
+  peClipReview?: (input: import("./pocketEngineer/clips").ClipReviewInput) => Promise<import("./pocketEngineer/clips").PeClipReview>;
 }
 
 export interface PipelineResult {
@@ -153,7 +178,7 @@ export interface PipelineResult {
   durationSec?: number;
   keyframes?: string[];
   clips?: string[];
-  waitingGate?: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW";
+  waitingGate?: "SCRIPT_REVIEW" | "KEYFRAME_REVIEW" | "FINAL_REVIEW" | "CLIP_REVIEW";
   error?: string;
 }
 
@@ -412,6 +437,30 @@ export async function runStateMachinePipeline(
   }
 
   try {
+  if (brief.mode === "pocket-engineer") {
+    // Phase 2: Pip + Sam produce the 10-shot episode plan and stop at Gate 1. Later phases will replace the fall-through below.
+    const peCtx = { brief, jobDir, rec, text, loadSkill, executeStage, handoff, autoApprove };
+    const pe = await runPeEpisodePlanning(peCtx);
+    if (!pe.proceed) return pe.result;
+    // Phases 3-4: anatomy -> art prompts -> stills -> Gate 2. After Gate 2 the standard pipeline still runs (until later phases).
+    const vis = await runPeEpisodeVisuals(
+      { ...peCtx, ...peVisualSettings(options, imageCacheDir, imageTimeoutMs, runtimeImageModel), image: providers.image() },
+      pe.plan,
+    );
+    if (!vis.proceed) return vis.result;
+    // Phase 6: hero clips only (Vidu, no Veo / Ken Burns fallback) -> CLIP_REVIEW. After that the standard pipeline still runs.
+    const clips = await runPeEpisodeClips(
+      { ...peCtx, ...peClipSettings(options, videoCacheDir, videoTimeoutMs), clipReview: options.peClipReview },
+      vis.plan,
+    );
+    if (!clips.proceed) return clips.result;
+    // Phases 7-8: one-take voice -> CapCut edit kit -> AWAITING_EDIT -> export QC -> Gate 3.
+    await runPeEpisodeVoice({ ...peCtx, ...peVoiceSettings(options, ttsCacheDir, audioTimeoutMs) }, clips.plan);
+    const edit = await runPeEpisodeEdit({ ...peCtx, ...peEditSettings(options) }, clips.plan);
+    if (!edit.proceed) return edit.result;
+    // Phase 9: Sol writes the post, the bundle is built, the job is READY_TO_POST -> DONE. Pocket Engineer jobs never fall through to the standard pipeline.
+    return (await runPeEpisodePost({ ...peCtx, ...pePostSettings(options) }, edit.plan)).result;
+  }
   while (true) {
   const needBrief = shouldRunStage("BRIEFED");
   const needScript = shouldRunStage("SCRIPTING");
