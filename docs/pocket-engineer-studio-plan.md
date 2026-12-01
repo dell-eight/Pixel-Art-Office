@@ -127,9 +127,19 @@ example files from disk, so the rules stay in one place (the skill files) and ar
    kanban is untouched; progress goes over its own SSE route `/api/pe-studio/events`. Checks are size, fps, length,
    loudness, true peak and a 12-frame contact sheet. **LOG stays a separate, confirmed button**: `post.json` (caption)
    is written by the AI desks in Phase 3, and Gate 2 is you watching the film.
-3. **Phase 3: the AI desks.** SCOUT, WRITE, DRAW, the vision part of QC, THUMB, on the OpenAI API (§4). Gate 1 and Gate 2
-   panels (video player + thumbnail + "send back to ..." with note). A "New film" button: empty → SCOUT; or a topic you
-   typed → WRITE.
+3. **Phase 3: the AI desks**, on the OpenAI API (§4), in slices:
+   - **3a (built 2026-12-01): Writer, both gates, New film.** A topic goes to the Writer (`src/server/peStudio/ai/`), which
+     makes the folder, `script.json`, `TREATMENT.md` and the `post.json` record (slot, pillar, hook type, one idea, aha,
+     sequel, caption). The script is checked in code (the film page looks words up by line and text, so a label on a word
+     that is not on its line would crash the render). Gate 1: edit, approve, request changes (the Writer rewrites from
+     the note) or reject; nothing runs until it passes. Gate 2: video player, approve, send back or reject; a studio film
+     cannot be logged until it passes. Every OpenAI call is counted per film and put on the budget ledger. The repeat check
+     only reads the output folder, not the content sheet (the Apps Script has no read action).
+   - **3b: Animator (DRAW).** Needs a generic cue-driven `sfx.mjs` first: each film's `sfx.mjs` is 7 KB of hand-timed
+     sound code, which a model should not write. The model emits an `sfx.json` cue list instead and a shared generator
+     (the same thump / sweep / ding / burst primitives) builds the bus. Then `index.html` with the probe-frame fix loop.
+   - **3c: Checker look and Thumbnail.** Contact sheet and style frame to the model; probe frames and opts for `reel-thumb.mjs`.
+   - **3d: Scout.** Playbook steps 0-4; needs a read action in the Apps Script to check the sheet.
 4. **Phase 4: polish.** A weekly batch (21 films, rotation from the playbook) like the existing New Week; budget lines
    for ElevenLabs characters and OpenAI tokens; Gate 2 notes fed into the next prompt; a house-style lint before render
    (no music, no grain, caption position, ≤ 5 transitions).

@@ -81,6 +81,28 @@ export const RUN_STAGE_INFO: Record<RunStageId, { label: string; desk: string; p
   qc: { label: "Checks", desk: "qc", paid: false, what: "size, fps, length, loudness and a contact sheet" },
 };
 
+/** A human gate (Gate 1: the script, Gate 2: the final cut). Films made before the gates existed have none. */
+export interface GateState {
+  status: "waiting" | "approved" | "changes" | "rejected";
+  note?: string;
+  at: string;
+}
+
+/** What the Writer decided besides the script, kept for the per-video record in post.json. */
+export interface WriterRecord {
+  slot: string;
+  pillar: string;
+  hookType: string;
+  oneIdea: string;
+  aha: string;
+  sequelIdea: string;
+}
+
+export interface FilmUsageSummary {
+  estUsd: number;
+  calls: number;
+}
+
 export type RunStatus = "running" | "done" | "failed" | "cancelled" | "interrupted";
 export type StageStatus = "pending" | "running" | "done" | "skipped" | "failed";
 
@@ -158,6 +180,13 @@ export interface FilmSummary {
   /** true only while this server process is really running it */
   running: boolean;
   qc: QcReport | null;
+  /** null for films made before the gates existed (they are never blocked by one) */
+  gate1: GateState | null;
+  gate2: GateState | null;
+  /** OpenAI spend on this film so far (estimate) */
+  usage: FilmUsageSummary | null;
+  /** true while the Writer is working on this film */
+  writing: boolean;
 }
 
 export interface LogResult {

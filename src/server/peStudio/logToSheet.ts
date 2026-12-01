@@ -135,6 +135,11 @@ export interface LogOptions {
 /** Copy the video (and thumbnail) to Drive and add or update the film's sheet row. */
 export async function logFilm(filmDir: string, opts: LogOptions = {}): Promise<LogResult> {
   const plan = planLog(filmDir, opts.root);
+  // films made by the studio go through Gate 2 (the producer watches and listens); older films have no gates
+  const gated = readStudioState(filmDir);
+  if (!opts.dryRun && gated.gate1 && gated.gate2?.status !== "approved") {
+    throw new LogError("Approve the final cut at Gate 2 before logging this film.");
+  }
   const { duration, format } = await probe(plan.video);
   const row: Record<string, unknown> = {
     title: plan.post.title,

@@ -10,6 +10,8 @@ interface Activity {
   emitter: EventEmitter;
   recent: StudioRunEvent[];
   active: Map<string, { runId: string; abort: AbortController }>;
+  /** film folders the Writer is revising right now */
+  writing: Set<string>;
 }
 
 const g = globalThis as unknown as { __peStudioActivity?: Activity };
@@ -18,7 +20,7 @@ function activity(): Activity {
   if (!g.__peStudioActivity) {
     const emitter = new EventEmitter();
     emitter.setMaxListeners(100);
-    g.__peStudioActivity = { emitter, recent: [], active: new Map() };
+    g.__peStudioActivity = { emitter, recent: [], active: new Map(), writing: new Set() };
   }
   return g.__peStudioActivity;
 }
@@ -40,6 +42,7 @@ export function subscribeRunEvents(fn: (e: StudioRunEvent) => void): () => void 
 export const recentRunEvents = (): StudioRunEvent[] => [...activity().recent];
 
 export const activeRuns = () => activity().active;
+export const writingFilms = () => activity().writing;
 export const isRunning = (film: string): boolean => activity().active.has(film);
 /** one run at a time: a render uses every core */
 export const anyRunning = (): string | null => activity().active.keys().next().value ?? null;

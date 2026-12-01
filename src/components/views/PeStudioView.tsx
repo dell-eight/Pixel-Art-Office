@@ -5,6 +5,7 @@ import { COURIER_PALETTE, drawCharacterSprite, drawPixelText, ROLE_PALETTES } fr
 import { ROLE_WORK_ACTION } from "@/shared/officeState";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { MechanicalButton } from "@/components/ui/MechanicalButton";
+import { FinalGate, GateChip, NewFilmModal, ScriptGate } from "./PeStudioGates";
 import type { ToastItem } from "@/components/ui/ToastContainer";
 import {
   FILM_STAGES,
@@ -269,6 +270,14 @@ function RunPanel({
         })}
       </ul>
 
+      {run?.stages.filter((s) => s.status === "skipped" && s.message).map((s) => (
+        <div key={s.id} className="font-mono text-label-xs text-on-surface-variant" data-testid="pe-studio-skipped">
+          {RUN_STAGE_INFO[s.id].label}: {s.message}
+        </div>
+      ))}
+      {!run && film.runnable.missing.length > 0 && (
+        <div className="font-mono text-label-xs text-on-surface-variant">Next stage needs: {film.runnable.missing.join(", ")}</div>
+      )}
       {film.running && live?.message && <div className="font-mono text-label-xs text-on-surface-variant truncate" title={live.message}>{live.message}</div>}
       {run?.status === "failed" && run.error && <div className="font-mono text-label-xs text-error break-words" data-testid="pe-studio-run-error">{run.error}</div>}
       {run?.status === "interrupted" && <div className="font-mono text-label-xs text-on-surface-variant">The last run was cut off (the server restarted).</div>}
@@ -326,6 +335,9 @@ export interface PeStudioViewProps {
 export function PeStudioView({ onToast }: PeStudioViewProps) {
   const [films, setFilms] = useState<FilmSummary[]>([]);
   const [sheetConfigured, setSheetConfigured] = useState(false);
+  const [writerReady, setWriterReady] = useState(false);
+  const [newFilmOpen, setNewFilmOpen] = useState(false);
+  const [reopenGate1, setReopenGate1] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<null | "dry-run" | "log" | "link">(null);
@@ -344,6 +356,7 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
       const data = await res.json();
       setFilms(data.films ?? []);
       setSheetConfigured(!!data.sheetConfigured);
+      setWriterReady(!!data.writerReady);
     } catch {
       onToast("error", "Studio", "Could not read the film folders.");
     } finally {
@@ -472,7 +485,8 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
   const activeDesk = live?.stage ? RUN_STAGE_INFO[live.stage].desk : null;
   const banner = live?.stage ? `${RUN_STAGE_INFO[live.stage].label.toUpperCase()} ${live.progress !== undefined ? Math.round(live.progress * 100) + "%" : ""}` : "";
 
-  const canLog = !!film && film.files.post && film.files.video && sheetConfigured;
+  const gate2Blocks = !!film?.gate1 && film.gate2?.status !== "approved";
+  const canLog = !!film && film.files.post && film.files.video && sheetConfigured && !gate2Blocks;
   const blocker = !film
     ? ""
     : !film.files.post
@@ -481,7 +495,9 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
         ? "No final video in this folder yet."
         : !sheetConfigured
           ? "Set PE_SHEET_WEBHOOK_URL, PE_SHEET_SECRET and PE_DRIVE_DIR in .env."
-          : "";
+          : gate2Blocks
+            ? "Approve the final cut at Gate 2 to log this film."
+            : "";
 
   return (
     <div className="flex-1 min-h-0 flex gap-3" data-testid="pe-studio-view">
@@ -490,9 +506,14 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
       <aside className="w-80 shrink-0 min-h-0 flex flex-col bg-[#0b0d19] border border-[#272a3b] rounded" aria-label="Films">
         <div className="flex items-center justify-between px-3 py-2 border-b border-[#272a3b]">
           <span className="font-mono text-label-sm text-outline uppercase tracking-wider">Films ({films.length})</span>
-          <button onClick={() => void load()} className="font-mono text-label-xs text-primary hover:underline" disabled={loading}>
-            {loading ? "READING..." : "REFRESH"}
-          </button>
+          <span className="flex items-center gap-3">
+            <button onClick={() => setNewFilmOpen(true)} className="font-mono text-label-xs text-primary hover:underline" data-testid="new-film-open">
+              + NEW FILM
+            </button>
+            <button onClick={() => void load()} className="font-mono text-label-xs text-primary hover:underline" disabled={loading}>
+              {loading ? "READING..." : "REFRESH"}
+            </button>
+          </span>
         </div>
 
         <ul className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#272a3b]" data-testid="pe-studio-films">
@@ -513,6 +534,12 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
                   <span className="font-mono text-label-xs text-secondary">{STAGE_LABEL[f.stage].toUpperCase()}</span>
                   <StageBar stage={f.stage} />
                 </div>
+                {f.gate1 && f.stage !== "logged" && (
+                  <div className="mt-0.5 flex gap-2">
+                    <GateChip label="Gate 1" gate={f.gate1} />
+                    {f.files.video && <GateChip label="Gate 2" gate={f.gate2} />}
+                  </div>
+                )}
               </button>
             </li>
           ))}
@@ -529,6 +556,24 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
               ))}
             </ul>
 
+            {film.gate1 &&
+              (film.gate1.status !== "approved" || reopenGate1 ? (
+                <ScriptGate film={film} onChanged={() => void load()} onToast={onToast} />
+              ) : (
+                <div className="flex items-center justify-between font-mono text-label-xs">
+                  <GateChip label="Gate 1" gate={film.gate1} />
+                  <button className="text-primary hover:underline" onClick={() => setReopenGate1(true)}>
+                    REOPEN SCRIPT
+                  </button>
+                </div>
+              ))}
+
+            {film.usage && (
+              <div className="font-mono text-label-xs text-on-surface-variant" data-testid="pe-studio-usage">
+                OpenAI so far: about ${film.usage.estUsd.toFixed(3)} ({film.usage.calls} {film.usage.calls === 1 ? "call" : "calls"})
+              </div>
+            )}
+
             <RunPanel
               film={film}
               live={live && live.film === film.name ? live : null}
@@ -537,6 +582,8 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
               onRun={requestRun}
               onCancel={() => void cancelRun()}
             />
+
+            {film.files.video && <FinalGate film={film} onChanged={() => void load()} onToast={onToast} />}
 
             {film.logged && (
               <div className="font-mono text-label-xs text-on-surface-variant" data-testid="pe-studio-logged">
@@ -580,6 +627,18 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
           </div>
         )}
       </aside>
+
+      <NewFilmModal
+        open={newFilmOpen}
+        writerReady={writerReady}
+        onClose={() => setNewFilmOpen(false)}
+        onCreated={(name) => {
+          setSelected(name);
+          setReopenGate1(false);
+          void load();
+        }}
+        onToast={onToast}
+      />
 
       <ConfirmDialog
         isOpen={confirmVoice !== null}

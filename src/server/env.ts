@@ -58,6 +58,12 @@ const EnvSchema = z.object({
   LEMO_LIB_DIR: optStr,
   /** parallel browser workers for a film render (a render on its own can use up to 6) */
   PE_STUDIO_RENDER_WORKERS: z.coerce.number().int().min(1).max(6).default(4),
+  /** OpenAI models for the studio desks. DRAW (writing the film page) wants the strongest coding model on the account. */
+  PE_STUDIO_MODEL_TEXT: z.string().default("gpt-4.1"),
+  PE_STUDIO_MODEL_DRAW: z.string().default("gpt-4.1"),
+  /** US$ per million tokens, used to estimate what a call cost (set these to the chosen model prices) */
+  PE_STUDIO_USD_PER_MTOK_IN: z.coerce.number().nonnegative().default(2),
+  PE_STUDIO_USD_PER_MTOK_OUT: z.coerce.number().nonnegative().default(8),
   PE_LOUDNESS_TARGET_LUFS: z.coerce.number().default(-14),
   PE_LOUDNESS_FLOOR_LUFS: z.coerce.number().default(-16),
   /** build the CapCut draft through capcut-mcp after the edit kit ("false" to disable) */

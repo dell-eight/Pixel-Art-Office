@@ -6,9 +6,10 @@ import { ffmpegPath, runFfprobe } from "@/server/ffmpeg";
 import { RUN_STAGES, RUN_STAGE_INFO, type RunStageId, type RunState, type StageState } from "@/shared/peStudio";
 import { activeRuns, anyRunning, emitRunEvent } from "./activity";
 import { envWithFfmpeg, run } from "./exec";
+import { syncPostFiles } from "./filmFiles";
 import { findFinalVideo, readStudioState, writeStudioState } from "./films";
 import { runQc } from "./qc";
-import { finalName, lemoLibDir, nextStage, parseBuildSh, readScript, RENDER_SCRIPT, runnableCheck, VOICE_SKILL_DIR, voiceChars } from "./stagePlan";
+import { finalName, lemoLibDir, nextStage, parseBuildSh, readScript, RENDER_SCRIPT, stageBlockers, VOICE_SKILL_DIR, voiceChars } from "./stagePlan";
 
 /**
  * Runs a film folder's own scripts as stages: voice (paid) -> sound -> render -> checks. No AI model is involved.
@@ -43,14 +44,22 @@ const VOICE_ENV = { EL_STABILITY: "0.25", EL_STYLE: "0.35" };
 
 /** Validate and start a run. Returns at once; the stages run in the background. */
 export function startRun(name: string, dir: string, opts: StartOptions = {}): RunState {
-  const runnable = runnableCheck(dir);
-  if (!runnable.ok) throw new RunError(`This folder is not in the studio layout (missing: ${runnable.missing.join(", ")}).`);
+  const gate = readStudioState(dir).gate1;
+  if (gate && gate.status !== "approved") throw new RunError("Approve the script at Gate 1 before running anything.");
   const busy = anyRunning();
   if (busy) throw new RunError(`"${busy}" is already running. One film at a time.`, 409);
 
   const from = opts.from ?? nextStage(dir);
   if (!from) throw new RunError("Everything is up to date. Pick a stage to run it again.", 409);
-  const stages = RUN_STAGES.slice(RUN_STAGES.indexOf(from));
+  const wanted = RUN_STAGES.slice(RUN_STAGES.indexOf(from));
+  // run the stages whose files are there and stop at the first that is missing something (a new film has no page yet)
+  const blocked = wanted.find((s) => stageBlockers(dir, s).length > 0);
+  const stages = blocked ? wanted.slice(0, wanted.indexOf(blocked)) : wanted;
+  if (stages.length === 0 && blocked) {
+    throw new RunError(
+      `${RUN_STAGE_INFO[blocked].label} cannot run yet (missing: ${stageBlockers(dir, blocked).join(", ")}). Older folders use a different layout; new films get these files from the Animator desk.`,
+    );
+  }
 
   if (stages.includes("voice")) {
     if (!opts.allowPaid) throw new RunError("The voice stage uses ElevenLabs credits. Confirm to run it.");
@@ -66,7 +75,13 @@ export function startRun(name: string, dir: string, opts: StartOptions = {}): Ru
     id: randomUUID(),
     status: "running",
     startedAt: new Date().toISOString(),
-    stages: RUN_STAGES.map((id) => ({ id, status: stages.includes(id) ? "pending" : "skipped" })),
+    stages: RUN_STAGES.map((id) => ({
+      id,
+      status: stages.includes(id) ? "pending" : "skipped",
+      ...(id === blocked || (blocked && wanted.indexOf(id) > wanted.indexOf(blocked))
+        ? { message: `Needs ${stageBlockers(dir, id).join(", ") || "the stage before it"}` }
+        : {}),
+    })),
     log: [],
   };
   const abort = new AbortController();
@@ -277,6 +292,7 @@ const STAGE_RUNNERS: Record<RunStageId, (ctx: Ctx) => Promise<string>> = {
     });
     if (poster.code !== 0) throw new Error(`poster failed: ${poster.tail.slice(-2).join(" | ")}`);
     await node(ctx, "render", "srt.mjs");
+    syncPostFiles(dir, `${name}.mp4`);
     return `Rendered ${name}.mp4 (${dur.toFixed(1)} s)`;
   },
 

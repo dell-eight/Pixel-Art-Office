@@ -4,8 +4,6 @@ import path from "node:path";
 import { env } from "@/server/env";
 import { RUN_STAGES, type RunStageId } from "@/shared/peStudio";
 
-/** Files a film folder needs before the studio can run its scripts. Older folders use another layout. */
-export const REQUIRED_FILES = ["script.json", "timing.js", "sfx.mjs", "mix.mjs", "srt.mjs", "index.html"] as const;
 
 export function lemoLibDir(): string {
   return path.resolve(env().LEMO_LIB_DIR || path.join(os.homedir(), "lemo-opuscar"));
@@ -26,8 +24,26 @@ const mtime = (...p: string[]): number => {
 
 const has = (...p: string[]): boolean => mtime(...p) > 0;
 
+/** What each stage needs in the folder. A new film gets script.json first, index.html and sfx.mjs later (Animator desk). */
+export const STAGE_REQUIRES: Record<RunStageId, readonly string[]> = {
+  voice: ["script.json", "timing.js"],
+  sound: ["sfx.mjs", "mix.mjs"],
+  render: ["index.html", "srt.mjs"],
+  qc: [],
+};
+
+export function stageBlockers(dir: string, stage: RunStageId): string[] {
+  return STAGE_REQUIRES[stage].filter((f) => !has(dir, f));
+}
+
+/**
+ * Can the studio run the next stage of this folder? `missing` lists what that stage lacks. A folder in the older
+ * layout lacks the scripts from the start; a new film lacks the page until the Animator has written it.
+ */
 export function runnableCheck(dir: string): { ok: boolean; missing: string[] } {
-  const missing: string[] = REQUIRED_FILES.filter((f) => !has(dir, f));
+  const next = nextStage(dir);
+  if (!next) return { ok: true, missing: [] };
+  const missing = stageBlockers(dir, next);
   return { ok: missing.length === 0, missing };
 }
 

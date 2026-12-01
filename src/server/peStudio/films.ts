@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { env } from "@/server/env";
-import { FILM_STAGES, type FilmStage, type FilmSummary, type QcReport, type RunState } from "@/shared/peStudio";
-import { isRunning } from "./activity";
+import { FILM_STAGES, type FilmStage, type FilmSummary, type GateState, type QcReport, type RunState, type WriterRecord } from "@/shared/peStudio";
+import { isRunning, writingFilms } from "./activity";
+import { totalUsd, type FilmUsage } from "./ai/usage";
 import { nextStage, runnableCheck, voiceChars } from "./stagePlan";
 
 /** Written next to the film once it has been logged to the sheet. Never holds secrets. */
@@ -12,6 +13,12 @@ export interface StudioState {
   logged?: NonNullable<FilmSummary["logged"]>;
   run?: RunState;
   qc?: QcReport;
+  /** "studio" for films the Writer made; those go through the gates. Older films have neither gate. */
+  origin?: "studio";
+  gate1?: GateState;
+  gate2?: GateState;
+  writer?: WriterRecord;
+  usage?: FilmUsage;
 }
 
 export function filmsRoot(): string {
@@ -123,6 +130,10 @@ function summarize(name: string, dir: string): FilmSummary | null {
     run,
     running,
     qc: state.qc ?? null,
+    gate1: state.gate1 ?? null,
+    gate2: state.gate2 ?? null,
+    usage: state.usage ? { estUsd: totalUsd(state.usage), calls: Object.values(state.usage).reduce((n, u) => n + u.calls, 0) } : null,
+    writing: writingFilms().has(name),
   };
 }
 

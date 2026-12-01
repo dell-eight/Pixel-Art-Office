@@ -6,7 +6,7 @@ import { activeRuns } from "../src/server/peStudio/activity";
 import { listFilms } from "../src/server/peStudio/films";
 import { evaluateQc, parseEbur128, REEL_LIMITS, verdictOf, type Measured } from "../src/server/peStudio/qc";
 import { RunError, startRun } from "../src/server/peStudio/runner";
-import { finalName, nextStage, parseBuildSh, runnableCheck, slugify, stageCurrent, voiceChars } from "../src/server/peStudio/stagePlan";
+import { finalName, nextStage, parseBuildSh, runnableCheck, slugify, stageBlockers, stageCurrent, voiceChars } from "../src/server/peStudio/stagePlan";
 
 let dir: string;
 const touch = (rel: string, body = "x", ageSec = 0) => {
@@ -72,12 +72,16 @@ describe("QC checks", () => {
 });
 
 describe("stage plan", () => {
-  it("knows which folders can run", () => {
+  it("knows which stage of a folder can run", () => {
     expect(runnableCheck(dir).ok).toBe(false);
     layout();
     expect(runnableCheck(dir)).toEqual({ ok: true, missing: [] });
+    // the next stage is voice, which only needs script.json and timing.js: a missing mix.mjs blocks the sound stage only
     fs.rmSync(path.join(dir, "mix.mjs"));
-    expect(runnableCheck(dir).missing).toEqual(["mix.mjs"]);
+    expect(runnableCheck(dir).ok).toBe(true);
+    expect(stageBlockers(dir, "sound")).toEqual(["mix.mjs"]);
+    fs.rmSync(path.join(dir, "timing.js"));
+    expect(runnableCheck(dir)).toEqual({ ok: false, missing: ["timing.js"] });
   });
 
   it("counts the characters the voice stage would send", () => {
