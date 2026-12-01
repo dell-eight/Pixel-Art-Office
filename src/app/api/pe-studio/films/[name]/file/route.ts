@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 /** The only files the studio shows in the browser. Videos come with the Gate 2 panel in a later phase. */
 const SERVED: Record<string, string> = {
   "qc/contact.jpg": "image/jpeg",
+  "draw/contact.jpg": "image/jpeg",
   "poster.jpg": "image/jpeg",
   "thumbnail.png": "image/png",
 };

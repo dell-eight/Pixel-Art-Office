@@ -24,16 +24,41 @@ const mtime = (...p: string[]): number => {
 
 const has = (...p: string[]): boolean => mtime(...p) > 0;
 
-/** What each stage needs in the folder. A new film gets script.json first, index.html and sfx.mjs later (Animator desk). */
+/** First line of the shared sfx.mjs that new films get: it plays the cue list in sfx.json instead of hand-timed code. */
+export const GENERIC_SFX_MARKER = "// pe-studio generic sfx";
+
+/** True for films the studio made (they go through the gates and the AI desks); older films are never redrawn automatically. */
+export function isStudioFilm(dir: string): boolean {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, ".pe-studio.json"), "utf8")).origin === "studio";
+  } catch {
+    return false;
+  }
+}
+
+function sfxIsGeneric(dir: string): boolean {
+  try {
+    return fs.readFileSync(path.join(dir, "sfx.mjs"), "utf8").startsWith(GENERIC_SFX_MARKER);
+  } catch {
+    return false;
+  }
+}
+
+/** What each stage needs in the folder. A new film gets script.json first; the page and the sound cues come from the Animator. */
 export const STAGE_REQUIRES: Record<RunStageId, readonly string[]> = {
   voice: ["script.json", "timing.js"],
-  sound: ["sfx.mjs", "mix.mjs"],
+  draw: ["script.json", "timing.js"],
+  sound: ["sfx.mjs", "mix.mjs", "voice/voice.mp3", "voice/words.json"],
   render: ["index.html", "srt.mjs"],
   qc: [],
+  thumb: ["index.html", "timing.js"],
 };
 
 export function stageBlockers(dir: string, stage: RunStageId): string[] {
-  return STAGE_REQUIRES[stage].filter((f) => !has(dir, f));
+  const out = STAGE_REQUIRES[stage].filter((f) => !has(dir, ...f.split("/")));
+  // the shared sfx.mjs has nothing to play until the Animator has written the cue list
+  if (stage === "sound" && sfxIsGeneric(dir) && !has(dir, "sfx.json")) out.push("sfx.json");
+  return out;
 }
 
 /**
@@ -84,16 +109,24 @@ export function finalName(dir: string): string {
 
 /**
  * Is the stage's output present and not older than its inputs? Re-running a stage whose inputs changed
- * (a new script, an edited page) is what "incomplete" means here.
+ * (a new script, an edited page) is what "incomplete" means here. The two AI stages (draw, thumb) are only checked
+ * against their inputs for films the studio made: an older hand-made film with a page and a thumbnail counts as done.
  */
 export function stageCurrent(dir: string, stage: RunStageId): boolean {
   const voice = Math.min(mtime(dir, "voice", "voice.mp3"), mtime(dir, "voice", "words.json"));
+  const studio = isStudioFilm(dir);
   switch (stage) {
     case "voice":
       return voice > 0 && voice >= mtime(dir, "script.json");
+    case "draw": {
+      const page = mtime(dir, "index.html");
+      const sfxOk = sfxIsGeneric(dir) ? has(dir, "sfx.json") : has(dir, "sfx.mjs");
+      if (!(page > 0 && sfxOk)) return false;
+      return studio ? page >= mtime(dir, "script.json") : true;
+    }
     case "sound": {
       const mix = mtime(dir, "out", "mix.wav");
-      return mix > 0 && voice > 0 && mix >= Math.max(voice, mtime(dir, "sfx.mjs"), mtime(dir, "mix.mjs"));
+      return mix > 0 && voice > 0 && mix >= Math.max(voice, mtime(dir, "sfx.mjs"), mtime(dir, "sfx.json"), mtime(dir, "mix.mjs"));
     }
     case "render": {
       const fin = mtime(dir, `${finalName(dir)}.mp4`);
@@ -102,6 +135,10 @@ export function stageCurrent(dir: string, stage: RunStageId): boolean {
     case "qc": {
       const q = mtime(dir, "qc", "report.json");
       return q > 0 && q >= mtime(dir, `${finalName(dir)}.mp4`);
+    }
+    case "thumb": {
+      const t = mtime(dir, "thumbnail.png");
+      return t > 0 && (!studio || t >= mtime(dir, "index.html"));
     }
   }
 }

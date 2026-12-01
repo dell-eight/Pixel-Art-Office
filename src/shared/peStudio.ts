@@ -70,15 +70,20 @@ export const STUDIO_DESKS: readonly StudioDesk[] = [
 
 export const STUDIO_GRID = { cols: 28, rows: 17, tile: 16 } as const;
 
-/** The four stages the studio can run by itself (no AI): each is run by one desk. */
-export const RUN_STAGES = ["voice", "sound", "render", "qc"] as const;
+/** The stages the studio runs for a film, in order. Each is run by one desk. */
+export const RUN_STAGES = ["voice", "draw", "sound", "render", "qc", "thumb"] as const;
 export type RunStageId = (typeof RUN_STAGES)[number];
 
-export const RUN_STAGE_INFO: Record<RunStageId, { label: string; desk: string; paid: boolean; what: string }> = {
-  voice: { label: "Voice", desk: "voice", paid: true, what: "ElevenLabs voice + word timings" },
-  sound: { label: "Sound", desk: "sound", paid: false, what: "sound effects and the mix (-14 LUFS)" },
-  render: { label: "Render", desk: "render", paid: false, what: "draw every frame, encode the MP4, poster and SRT" },
-  qc: { label: "Checks", desk: "qc", paid: false, what: "size, fps, length, loudness and a contact sheet" },
+/** What a stage spends: ElevenLabs credits, OpenAI credits, or nothing. */
+export type StageCost = "elevenlabs" | "openai" | null;
+
+export const RUN_STAGE_INFO: Record<RunStageId, { label: string; desk: string; cost: StageCost; what: string }> = {
+  voice: { label: "Voice", desk: "voice", cost: "elevenlabs", what: "ElevenLabs voice + word timings" },
+  draw: { label: "Draw", desk: "draw", cost: "openai", what: "the Animator writes the film page and the sound cues" },
+  sound: { label: "Sound", desk: "sound", cost: null, what: "sound effects and the mix (-14 LUFS)" },
+  render: { label: "Render", desk: "render", cost: null, what: "draw every frame, encode the MP4, poster and SRT" },
+  qc: { label: "Checks", desk: "qc", cost: null, what: "size, fps, length, loudness, a contact sheet and a look" },
+  thumb: { label: "Thumb", desk: "thumb", cost: "openai", what: "the thumbnail, built from the film itself" },
 };
 
 /** A human gate (Gate 1: the script, Gate 2: the final cut). Films made before the gates existed have none. */
@@ -133,7 +138,17 @@ export interface QcCheck {
   detail: string;
 }
 
+/** The Checker desk's look at the contact sheet (OpenAI vision). It advises; it never fails a film by itself. */
+export interface QcLook {
+  at: string;
+  verdict: "pass" | "problems";
+  problems: { severity: "major" | "minor"; what: string }[];
+  /** set when the look could not run (no key, model error) */
+  error?: string;
+}
+
 export interface QcReport {
+  look?: QcLook;
   at: string;
   verdict: "pass" | "warn" | "fail";
   checks: QcCheck[];
@@ -150,6 +165,50 @@ export interface StudioRunEvent {
   message: string;
   level: "info" | "warn" | "error";
   at: string;
+}
+
+/** One topic the Scout proposes: scored with the playbook's five criteria (0 to 2 each, 7 of 10 needed). */
+export interface ScoutCandidate {
+  topic: string;
+  pillar: string;
+  slot: string;
+  hook: string;
+  reason: string;
+  score: number;
+  scores: { familiar: number; curiosityGap: number; visualReveal: number; mechanismDepth: number; accuracy: number };
+}
+
+/** The weekly batch: topics the Writer is turning into films one after another. */
+export interface WeekItem {
+  topic: string;
+  status: "waiting" | "writing" | "done" | "failed";
+  film?: string;
+  error?: string;
+}
+
+export interface WeekState {
+  id: string;
+  startedAt: string;
+  finishedAt?: string;
+  items: WeekItem[];
+}
+
+/** The queue that runs every approved film through its stages, one after another. */
+export interface QueueState {
+  id: string;
+  startedAt: string;
+  finishedAt?: string;
+  /** film folders in the order they will run */
+  films: { name: string; status: "waiting" | "running" | "done" | "failed" | "skipped"; error?: string }[];
+  cancelled?: boolean;
+}
+
+/** This month's spend on the studio's paid services (estimates, read from the films' own records). */
+export interface StudioSpend {
+  month: string;
+  openaiUsd: number;
+  openaiCalls: number;
+  elevenLabsChars: number;
 }
 
 /** One film folder as the studio sees it. */
@@ -187,6 +246,8 @@ export interface FilmSummary {
   usage: FilmUsageSummary | null;
   /** true while the Writer is working on this film */
   writing: boolean;
+  /** the Animator's contact sheet (draw/contact.jpg) exists */
+  drawSheet: boolean;
 }
 
 export interface LogResult {

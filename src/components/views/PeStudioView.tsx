@@ -6,6 +6,7 @@ import { ROLE_WORK_ACTION } from "@/shared/officeState";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { MechanicalButton } from "@/components/ui/MechanicalButton";
 import { FinalGate, GateChip, NewFilmModal, ScriptGate } from "./PeStudioGates";
+import { BatchBar, NewWeekModal } from "./PeStudioBatch";
 import type { ToastItem } from "@/components/ui/ToastContainer";
 import {
   FILM_STAGES,
@@ -249,7 +250,7 @@ function RunPanel({
           const pct = status === "running" ? (live?.stage === id ? live.progress : st?.progress) : undefined;
           return (
             <li key={id} className="flex items-center gap-2 font-mono text-label-xs">
-              <span className={`w-16 ${STATUS_STYLE[status]}`}>{RUN_STAGE_INFO[id].label}{RUN_STAGE_INFO[id].paid ? " $" : ""}</span>
+              <span className={`w-16 ${STATUS_STYLE[status]}`}>{RUN_STAGE_INFO[id].label}{RUN_STAGE_INFO[id].cost ? " $" : ""}</span>
               <span className="flex-1 h-1 bg-[#272a3b] rounded overflow-hidden">
                 <span
                   className={`block h-full ${status === "failed" ? "bg-error" : status === "done" ? "bg-secondary" : "bg-primary"}`}
@@ -270,6 +271,15 @@ function RunPanel({
         })}
       </ul>
 
+      {film.gate1 && film.drawSheet && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={`/api/pe-studio/films/${encodeURIComponent(film.name)}/file?path=draw/contact.jpg&v=${encodeURIComponent(String(film.updatedAt))}-${film.usage?.calls ?? 0}`}
+          alt="The Animator's page at 8 moments in the film"
+          className="w-full rounded border border-[#272a3b]"
+          data-testid="pe-studio-draw-sheet"
+        />
+      )}
       {run?.stages.filter((s) => s.status === "skipped" && s.message).map((s) => (
         <div key={s.id} className="font-mono text-label-xs text-on-surface-variant" data-testid="pe-studio-skipped">
           {RUN_STAGE_INFO[s.id].label}: {s.message}
@@ -316,6 +326,19 @@ function RunPanel({
               </li>
             ))}
           </ul>
+          {film.qc.look && (
+            <div className="font-mono text-label-xs space-y-0.5" data-testid="pe-studio-look">
+              <div className="text-outline uppercase tracking-wider">
+                Checker&apos;s look: <span className={film.qc.look.verdict === "pass" ? "text-secondary" : "text-primary"}>{film.qc.look.verdict.toUpperCase()}</span>
+              </div>
+              {film.qc.look.error && <div className="text-on-surface-variant">Could not look: {film.qc.look.error}</div>}
+              {film.qc.look.problems.map((p, i) => (
+                <div key={i} className={p.severity === "major" ? "text-error" : "text-primary"}>
+                  {p.severity === "major" ? "✗" : "!"} {p.what}
+                </div>
+              ))}
+            </div>
+          )}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={`/api/pe-studio/films/${encodeURIComponent(film.name)}/file?path=qc/contact.jpg&v=${encodeURIComponent(film.qc.at)}`}
@@ -345,7 +368,8 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
   const [preview, setPreview] = useState<LogResult | null>(null);
   const [live, setLive] = useState<{ film: string; stage: RunStageId | null; progress?: number; message: string } | null>(null);
   const [handoff, setHandoff] = useState<Handoff | null>(null);
-  const [confirmVoice, setConfirmVoice] = useState<RunStageId | null>(null);
+  const [confirmRun, setConfirmRun] = useState<{ from?: RunStageId } | null>(null);
+  const [newWeekOpen, setNewWeekOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const lastEnded = useRef<RunStageId | null>(null);
 
@@ -464,11 +488,21 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
     [film, load, onToast],
   );
 
-  /** the voice stage spends ElevenLabs credits, so it always goes through the confirm dialog */
-  const requestRun = (from?: RunStageId) => {
-    const first = from ?? film?.nextStage ?? null;
-    if (first === "voice") setConfirmVoice("voice");
-    else void startRun(from);
+  /** voice (ElevenLabs) and the AI desks (OpenAI) spend credits, so a run always goes through the confirm dialog */
+  const requestRun = (from?: RunStageId) => setConfirmRun({ from });
+
+  /** what a run from this stage can spend, for the dialog */
+  const spendText = (from?: RunStageId): string => {
+    const first = from ?? film?.nextStage ?? "voice";
+    const stages = RUN_STAGES.slice(RUN_STAGES.indexOf(first));
+    const parts: string[] = [];
+    if (stages.includes("voice")) {
+      parts.push(`Voice sends about ${film?.voiceChars ?? 0} characters to ElevenLabs (Jarnathan, eleven_v4) and replaces voice/voice.mp3 (the old take is kept as voice_prev.mp3).`);
+    }
+    const ai = stages.filter((s) => RUN_STAGE_INFO[s].cost === "openai").map((s) => RUN_STAGE_INFO[s].label);
+    if (ai.length) parts.push(`${ai.join(" and ")} call OpenAI: the Animator is the big one, roughly $0.30 and up to about $1 with fixes; the cost is counted per call.`);
+    parts.push("Sound, render and checks are free and run in between.");
+    return parts.join(" ");
   };
 
   const cancelRun = useCallback(async () => {
@@ -507,6 +541,9 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
         <div className="flex items-center justify-between px-3 py-2 border-b border-[#272a3b]">
           <span className="font-mono text-label-sm text-outline uppercase tracking-wider">Films ({films.length})</span>
           <span className="flex items-center gap-3">
+            <button onClick={() => setNewWeekOpen(true)} className="font-mono text-label-xs text-primary hover:underline" data-testid="new-week-open">
+              + NEW WEEK
+            </button>
             <button onClick={() => setNewFilmOpen(true)} className="font-mono text-label-xs text-primary hover:underline" data-testid="new-film-open">
               + NEW FILM
             </button>
@@ -515,6 +552,8 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
             </button>
           </span>
         </div>
+
+        <BatchBar onToast={onToast} onChanged={() => void load()} />
 
         <ul className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#272a3b]" data-testid="pe-studio-films">
           {films.length === 0 && !loading && (
@@ -583,7 +622,7 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
               onCancel={() => void cancelRun()}
             />
 
-            {film.files.video && <FinalGate film={film} onChanged={() => void load()} onToast={onToast} />}
+            {film.files.video && <FinalGate film={film} onChanged={() => void load()} onToast={onToast} onRedraw={() => setConfirmRun({ from: "draw" })} />}
 
             {film.logged && (
               <div className="font-mono text-label-xs text-on-surface-variant" data-testid="pe-studio-logged">
@@ -641,17 +680,20 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
       />
 
       <ConfirmDialog
-        isOpen={confirmVoice !== null}
+        isOpen={confirmRun !== null}
         danger={false}
-        title="Use ElevenLabs credits?"
-        message={`The voice stage sends about ${film?.voiceChars ?? 0} characters of "${film?.title ?? ""}" to ElevenLabs (Jarnathan, eleven_v4) and replaces voice/voice.mp3. The old take is kept as voice_prev.mp3. Sound, render and checks follow and are free.`}
-        confirmLabel="SPEND CREDITS"
-        onCancel={() => setConfirmVoice(null)}
+        title="Spend credits?"
+        message={`${film?.title ?? ""}: ${spendText(confirmRun?.from)}`}
+        confirmLabel="SPEND CREDITS AND RUN"
+        onCancel={() => setConfirmRun(null)}
         onConfirm={() => {
-          setConfirmVoice(null);
-          void startRun(film?.nextStage === "voice" ? undefined : "voice", true);
+          const from = confirmRun?.from;
+          setConfirmRun(null);
+          void startRun(from, true);
         }}
       />
+
+      <NewWeekModal open={newWeekOpen} writerReady={writerReady} onClose={() => setNewWeekOpen(false)} onChanged={() => void load()} onToast={onToast} />
 
       <ConfirmDialog
         isOpen={confirmLog}

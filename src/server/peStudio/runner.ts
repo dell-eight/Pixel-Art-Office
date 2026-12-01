@@ -4,15 +4,27 @@ import path from "node:path";
 import { env } from "@/server/env";
 import { ffmpegPath, runFfprobe } from "@/server/ffmpeg";
 import { RUN_STAGES, RUN_STAGE_INFO, type RunStageId, type RunState, type StageState } from "@/shared/peStudio";
+import { AnimatorError, runAnimator } from "./ai/animator";
+import { runChecker } from "./ai/checker";
+import { ensureWords } from "./ai/estimate";
+import type { ModelUsage } from "./ai/model";
+import { lintPage } from "./ai/pageLint";
+import { composePage } from "./ai/pageShell";
+import type { FilmScript } from "./ai/scriptRules";
+import { getModel, hasModel } from "./ai/service";
+import { renderStills } from "./ai/stills";
+import { realThumbTools, runThumbnail } from "./ai/thumbnail";
+import { addUsage, recordLedger } from "./ai/usage";
 import { activeRuns, anyRunning, emitRunEvent } from "./activity";
 import { envWithFfmpeg, run } from "./exec";
-import { syncPostFiles } from "./filmFiles";
+import { readFilmText, syncPostFiles, TEMPLATE_DIR } from "./filmFiles";
 import { findFinalVideo, readStudioState, writeStudioState } from "./films";
 import { runQc } from "./qc";
-import { finalName, lemoLibDir, nextStage, parseBuildSh, readScript, RENDER_SCRIPT, stageBlockers, VOICE_SKILL_DIR, voiceChars } from "./stagePlan";
+import { finalName, isStudioFilm, lemoLibDir, nextStage, parseBuildSh, readScript, RENDER_SCRIPT, stageBlockers, VOICE_SKILL_DIR, voiceChars } from "./stagePlan";
 
 /**
- * Runs a film folder's own scripts as stages: voice (paid) -> sound -> render -> checks. No AI model is involved.
+ * Runs a film as stages: voice (ElevenLabs) -> draw (the Animator, OpenAI) -> sound -> render -> checks (with the Checker's look) ->
+ * thumbnail (OpenAI). The sound, render and measured checks are plain scripts; the AI desks only write and judge.
  * It runs inside the server process, like the weekly batch steps; only one film runs at a time (a render uses every core).
  * Progress goes to the studio event bus and to `.pe-studio.json` in the film folder, so a reload shows where it is.
  */
@@ -28,12 +40,14 @@ export class RunError extends Error {
 
 export interface StartOptions {
   from?: RunStageId;
-  /** the caller confirmed spending ElevenLabs credits */
+  /** the caller confirmed spending ElevenLabs and OpenAI credits for the paid stages */
   allowPaid?: boolean;
 }
 
 const STAGE_TIMEOUT_MS: Record<RunStageId, number> = {
   voice: 5 * 60_000,
+  draw: 15 * 60_000,
+  thumb: 6 * 60_000,
   sound: 5 * 60_000,
   render: 30 * 60_000,
   qc: 5 * 60_000,
@@ -61,8 +75,13 @@ export function startRun(name: string, dir: string, opts: StartOptions = {}): Ru
     );
   }
 
+  const paid = stages.filter((s) => RUN_STAGE_INFO[s].cost);
+  if (paid.length && !opts.allowPaid) {
+    const kinds = [...new Set(paid.map((s) => (RUN_STAGE_INFO[s].cost === "elevenlabs" ? "ElevenLabs" : "OpenAI")))];
+    throw new RunError(`The ${paid.map((s) => RUN_STAGE_INFO[s].label).join(", ")} stage${paid.length > 1 ? "s use" : " uses"} ${kinds.join(" and ")} credits. Confirm to run ${paid.length > 1 ? "them" : "it"}.`);
+  }
+  if (paid.some((s) => RUN_STAGE_INFO[s].cost === "openai") && !hasModel()) throw new RunError("OPENAI_API_KEY is not set in .env.");
   if (stages.includes("voice")) {
-    if (!opts.allowPaid) throw new RunError("The voice stage uses ElevenLabs credits. Confirm to run it.");
     if (!env().ELEVENLABS_API_KEY) throw new RunError("ELEVENLABS_API_KEY is not set in .env.");
     if (voiceChars(dir) === 0) throw new RunError("script.json has no lines to speak.");
     if (!readScript(dir)?.voiceId) throw new RunError('script.json has no "voiceId".');
@@ -88,7 +107,9 @@ export function startRun(name: string, dir: string, opts: StartOptions = {}): Ru
   activeRuns().set(name, { runId: state.id, abort });
   save(dir, state);
   emitRunEvent({ type: "run:start", film: name, status: "running", message: `Run started from ${RUN_STAGE_INFO[from].label}` });
-  void execute(name, dir, state, stages, abort.signal).catch((e) => console.error(`PE Studio run for ${name} crashed:`, e));
+  const finished = execute(name, dir, state, stages, abort.signal).catch((e) => console.error(`PE Studio run for ${name} crashed:`, e));
+  const entry = activeRuns().get(name);
+  if (entry) entry.done = finished;
   return state;
 }
 
@@ -206,6 +227,8 @@ const STAGE_RUNNERS: Record<RunStageId, (ctx: Ctx) => Promise<string>> = {
     if (fs.existsSync(mp3)) fs.copyFileSync(mp3, path.join(dir, "voice", "voice_prev.mp3"));
     await node(ctx, "voice", "gen-voice.mjs", { ELEVENLABS_API_KEY: env().ELEVENLABS_API_KEY, ...VOICE_ENV });
     if (!fs.existsSync(mp3) || !fs.existsSync(path.join(dir, "voice", "words.json"))) throw new Error("gen-voice.mjs finished but wrote no voice files");
+    const st = readStudioState(dir);
+    writeStudioState(dir, { ...st, voiceLog: [...(st.voiceLog ?? []), { at: new Date().toISOString(), chars: voiceChars(dir) }] });
     return `Voiced ${voiceChars(dir)} characters`;
   },
 
@@ -229,6 +252,12 @@ const STAGE_RUNNERS: Record<RunStageId, (ctx: Ctx) => Promise<string>> = {
     const out = path.join(dir, "out");
     const mix = path.join(out, "mix.wav");
     if (!fs.existsSync(mix)) throw new Error("No out/mix.wav yet: run the sound stage first.");
+    // films the studio drew are checked against the house style before the long render; older hand-made pages are left alone
+    if (isStudioFilm(dir)) {
+      refreshShellPage(dir);
+      const lint = lintPage(fs.readFileSync(path.join(dir, "index.html"), "utf8"));
+      if (lint.errors.length) throw new Error(`The page breaks the house style: ${lint.errors.slice(0, 3).join(" | ")}`);
+    }
     const name = finalName(dir);
 
     // 1. draw every frame (headless browser workers -> ffmpeg), 0-85 %
@@ -304,9 +333,117 @@ const STAGE_RUNNERS: Record<RunStageId, (ctx: Ctx) => Promise<string>> = {
     const report = await runQc(dir, video);
     fs.mkdirSync(path.join(dir, "qc"), { recursive: true });
     fs.writeFileSync(path.join(dir, "qc", "report.json"), JSON.stringify(report, null, 2), "utf8");
+    // the Checker's look at the contact sheet, for films the studio drew (it advises; a failure here never fails the checks)
+    if (isStudioFilm(dir) && report.verdict !== "fail" && hasModel()) {
+      ctx.progress("qc", 0.6, "The Checker is looking at the contact sheet");
+      const { script, treatment } = readFilmText(dir);
+      try {
+        const { look, usage } = await runChecker(getModel(), {
+          contact: { mime: "image/jpeg", base64: fs.readFileSync(path.join(dir, "qc", "contact.jpg")).toString("base64") },
+          frames: 12,
+          treatment,
+          labels: script?.labels ?? {},
+        });
+        report.look = look;
+        await spend(dir, "checker", usage);
+      } catch (e) {
+        report.look = { at: new Date().toISOString(), verdict: "pass", problems: [], error: e instanceof Error ? e.message : String(e) };
+      }
+      fs.writeFileSync(path.join(dir, "qc", "report.json"), JSON.stringify(report, null, 2), "utf8");
+    }
     writeStudioState(dir, { ...readStudioState(dir), qc: report });
     const bad = report.checks.filter((c) => c.status !== "pass");
     if (report.verdict === "fail") throw new Error(`Checks failed: ${bad.filter((c) => c.status === "fail").map((c) => c.detail).join("; ")}`);
-    return report.verdict === "pass" ? "All checks passed" : `Passed with notes: ${bad.map((c) => c.label).join(", ")}`;
+    const lookNote = report.look && report.look.problems.length ? ` The Checker found ${report.look.problems.length} thing${report.look.problems.length > 1 ? "s" : ""} to look at.` : "";
+    return (report.verdict === "pass" ? "All checks passed." : `Passed with notes: ${bad.map((c) => c.label).join(", ")}.`) + lookNote;
+  },
+
+  async draw(ctx) {
+    const { dir } = ctx;
+    const text = readFilmText(dir);
+    const script = text.script as FilmScript | null;
+    if (!script) throw new Error("This film has no script.json.");
+    const { words, estimated } = ensureWords(dir, script);
+    const endStart = words[words.length - 1].e + 0.1;
+    if (!fs.existsSync(path.join(dir, "sfx.mjs"))) fs.copyFileSync(path.join(TEMPLATE_DIR, "sfx.mjs"), path.join(dir, "sfx.mjs"));
+    if (!fs.existsSync(path.join(dir, "fonts"))) fs.cpSync(path.join(TEMPLATE_DIR, "fonts"), path.join(dir, "fonts"), { recursive: true });
+
+    // a redraw: the producer's note from Gate 2 and the Checker's problems go to the Animator with the current page
+    const st = readStudioState(dir);
+    const notes: string[] = [];
+    if (st.gate2?.status === "changes" && st.gate2.note) notes.push(`Producer, after watching the final cut: ${st.gate2.note}`);
+    for (const p of st.qc?.look?.problems ?? []) notes.push(`Checker (${p.severity}): ${p.what}`);
+    const pagePath = path.join(dir, "index.html");
+    const sfxPath = path.join(dir, "sfx.json");
+    const machinePath = path.join(dir, "draw", "machine.js");
+    // a redraw starts from the machine code the Animator wrote last time (older hand-made pages have none: they are drawn fresh)
+    const revision =
+      notes.length && fs.existsSync(machinePath) && fs.existsSync(sfxPath)
+        ? { note: notes.join("\n"), machine: fs.readFileSync(machinePath, "utf8"), sfx: JSON.parse(fs.readFileSync(sfxPath, "utf8")) }
+        : undefined;
+
+    ctx.progress("draw", 0.1, estimated ? "The Animator is drawing (on estimated timings)" : "The Animator is drawing");
+    let result;
+    try {
+      result = await runAnimator({ dir, title: text.post?.title, script, treatment: text.treatment, words, endStart, revision }, { model: getModel(), stills: renderStills });
+    } catch (e) {
+      if (e instanceof AnimatorError) await spend(dir, "animator", e.usage);
+      throw e;
+    }
+    fs.mkdirSync(path.dirname(machinePath), { recursive: true });
+    fs.writeFileSync(machinePath, result.machine, "utf8");
+    fs.writeFileSync(pagePath, result.html, "utf8");
+    fs.writeFileSync(sfxPath, JSON.stringify(result.sfx, null, 1), "utf8");
+    await spend(dir, "animator", result.usage);
+    // the old checks and final-cut decision belong to the old page
+    const after = readStudioState(dir);
+    const { gate2: _g, ...rest } = after;
+    void _g;
+    writeStudioState(dir, { ...rest, ...(rest.qc ? { qc: { ...rest.qc, look: undefined } } : {}) });
+    const cost = result.usage.reduce((n, u) => n + u.estUsd, 0);
+    return `Drew index.html and ${result.sfx.cues.length} sound cues in ${result.rounds} round${result.rounds > 1 ? "s" : ""} (about $${cost.toFixed(2)})${result.reviewOpen ? ", the last review asked for more changes: look at the contact sheet" : ""}`;
+  },
+
+  async thumb(ctx) {
+    const { dir } = ctx;
+    const text = readFilmText(dir);
+    const script = text.script as FilmScript | null;
+    if (!script) throw new Error("This film has no script.json.");
+    const { words } = ensureWords(dir, script);
+    if (isStudioFilm(dir)) refreshShellPage(dir);
+    const endStart = words[words.length - 1].e + 0.1;
+    const second = words.find((w) => w.line === 2)?.s ?? 3;
+    ctx.progress("thumb", 0.2, "Drawing the probe frames");
+    const { opts, usage } = await runThumbnail(
+      getModel(),
+      { dir, title: text.post?.title ?? path.basename(dir), hook: text.post?.hook ?? script.lines[0], from: Math.max(2, second), endStart },
+      realThumbTools,
+    );
+    await spend(dir, "thumbnail", usage);
+    syncPostFiles(dir, null);
+    return `Thumbnail "${opts.words.join(" ")}" at ${opts.t.toFixed(1)} s`;
   },
 };
+
+/**
+ * Pages the Animator drew are a shell plus the machine code in draw/machine.js. When the shell has been improved since the
+ * page was written, put the new shell around the same machine, so older films pick the fix up without another model call.
+ */
+function refreshShellPage(dir: string): void {
+  const machine = path.join(dir, "draw", "machine.js");
+  if (!fs.existsSync(machine)) return;
+  const title = readFilmText(dir).post?.title ?? path.basename(dir);
+  const next = composePage(fs.readFileSync(machine, "utf8"), title);
+  const page = path.join(dir, "index.html");
+  if (!fs.existsSync(page) || fs.readFileSync(page, "utf8") !== next) fs.writeFileSync(page, next, "utf8");
+}
+
+/** Count an AI desk's calls on the film and on the budget ledger. */
+async function spend(dir: string, desk: string, usage: ModelUsage[]): Promise<void> {
+  let u = readStudioState(dir).usage;
+  for (const x of usage) {
+    u = addUsage(u, desk, x);
+    await recordLedger(x);
+  }
+  writeStudioState(dir, { ...readStudioState(dir), usage: u });
+}

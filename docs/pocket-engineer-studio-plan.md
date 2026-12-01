@@ -135,14 +135,36 @@ example files from disk, so the rules stay in one place (the skill files) and ar
      the note) or reject; nothing runs until it passes. Gate 2: video player, approve, send back or reject; a studio film
      cannot be logged until it passes. Every OpenAI call is counted per film and put on the budget ledger. The repeat check
      only reads the output folder, not the content sheet (the Apps Script has no read action).
-   - **3b: Animator (DRAW).** Needs a generic cue-driven `sfx.mjs` first: each film's `sfx.mjs` is 7 KB of hand-timed
-     sound code, which a model should not write. The model emits an `sfx.json` cue list instead and a shared generator
-     (the same thump / sweep / ding / burst primitives) builds the bus. Then `index.html` with the probe-frame fix loop.
-   - **3c: Checker look and Thumbnail.** Contact sheet and style frame to the model; probe frames and opts for `reel-thumb.mjs`.
-   - **3d: Scout.** Playbook steps 0-4; needs a read action in the Apps Script to check the sheet.
-4. **Phase 4: polish.** A weekly batch (21 films, rotation from the playbook) like the existing New Week; budget lines
-   for ElevenLabs characters and OpenAI tokens; Gate 2 notes fed into the next prompt; a house-style lint before render
-   (no music, no grain, caption position, ≤ 5 transitions).
+   - **3b (built 2026-12-01): Animator.** Each film's `sfx.mjs` is 7 KB of hand-timed sound code, so new films get a shared
+     `sfx.mjs` that plays an `sfx.json` cue list (same synth primitives; the model only writes cues, each anchored to a
+     word the voice speaks). The model also does **not** write the whole film page: the first live run, asked for a full
+     `index.html`, invented a timing API (`TM.wordsByLine`) and crashed three times. Now it writes only the machine
+     (`closed(t)`, `cutaway(t)`, `cam(t)`, `draw/machine.js`) and `pageShell.ts` wraps it in the series shell (hook,
+     labels, one-word captions, progress bar, end card, slice wipe, taken from the finished films). Lint before render, probe
+     frames from a staging copy (a bad draft never replaces a good page), the model looks at its own contact sheet and fixes,
+     at most 3 rounds. It draws on estimated word timings, so you can review the picture before spending ElevenLabs credits.
+   - **3c (built): Checker look and Thumbnail.** Quinn looks at the 12-frame contact sheet and lists problems (advice only;
+     it never fails a film). Pia picks the frame, framing and a 2-5 word title from probe frames, `reel-thumb.mjs` renders
+     it, and she reviews the result once. `reel-thumb.mjs` now turns the label pills off on shell pages.
+   - **3d (built): Scout.** Scores topics with the playbook's five criteria in code, drops repeats (folders, the playbook's
+     list, and the sheet when it can be read). The content sheet still cannot be read: the Apps Script needs a `rows`
+     action, written out in `docs/apps-script-rows-action.md` for you to deploy.
+4. **Phase 4 (built): batch, queue, spend, notes, lint.** **New week**: the Scout proposes ten, you tick the ones you want,
+   the Writer writes them one after another, each stops at Gate 1. **Run approved**: one confirm (ElevenLabs characters and a
+   rough OpenAI figure), then every approved film goes through voice, draw, sound, render, checks and thumbnail, one at a time,
+   and stops at Gate 2. **Spend line**: this month's OpenAI (budget ledger) and ElevenLabs characters (voice logs). **Gate 2
+   notes**: "Send back + redraw" gives the Animator your note and the Checker's problems with its current machine code.
+   **House-style lint** runs before every render of a studio film. **Not done:** the stages still run inside the server
+   process, not a separate DB-polled worker (`src/worker/index.ts` is still a placeholder).
+
+### What is verified and what is not
+Verified live on 2026-12-01 with real OpenAI calls: Writer, Animator (3 rounds, about $0.13 for the successful run), Checker,
+Thumbnail, Scout; a full sound, render, checks, thumbnail run on the Animator's page (52.7 s, 1080x1920, 30 fps) with a silent
+stand-in voice. **Not verified:** the voice stage with ElevenLabs on a studio film (no credits were spent), the queue's
+success path, and the weekly batch writing real films (its failure and planning paths are covered by tests).
+**Quality:** with `gpt-4.1` the Animator follows the style and the labels land on the right parts, but the machine drawing is
+crude (a beige box, thin lines). Set `PE_STUDIO_MODEL_DRAW` to the strongest coding model on your OpenAI account and judge at
+Gate 2; send-back notes go to the Animator.
 
 ## 6. Config (`.env`, never committed)
 

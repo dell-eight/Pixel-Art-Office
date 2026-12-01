@@ -193,11 +193,13 @@ describe("gates", () => {
     expect(readStudioState(dir).gate1?.status).toBe("approved");
     // approved, but a brand new film has no page or effects yet: sound and render are blocked, voice is not
     expect(stageBlockers(dir, "voice")).toEqual([]);
-    expect(stageBlockers(dir, "sound")).toEqual(["sfx.mjs"]);
+    // the shared sfx.mjs has nothing to play until the Animator has written sfx.json
+    expect(stageBlockers(dir, "sound")).toEqual(["voice/voice.mp3", "voice/words.json", "sfx.json"]);
+    expect(stageBlockers(dir, "draw")).toEqual([]);
     expect(stageBlockers(dir, "render")).toEqual(["index.html"]);
     expect(runnableCheck(dir)).toEqual({ ok: true, missing: [] });
     expect(() => startRun(name, dir, { from: "sound" })).toThrow(RunError);
-    expect(() => startRun(name, dir, { from: "voice" })).toThrow(/ElevenLabs credits/);
+    expect(() => startRun(name, dir, { from: "voice" })).toThrow(/ElevenLabs and OpenAI credits/);
   });
 
   it("an edit is checked, saved, and sends Gate 1 back to waiting", async () => {

@@ -9,7 +9,7 @@ import type { StudioRunEvent } from "@/shared/peStudio";
 interface Activity {
   emitter: EventEmitter;
   recent: StudioRunEvent[];
-  active: Map<string, { runId: string; abort: AbortController }>;
+  active: Map<string, { runId: string; abort: AbortController; /** settles when the run has ended */ done?: Promise<void> }>;
   /** film folders the Writer is revising right now */
   writing: Set<string>;
 }

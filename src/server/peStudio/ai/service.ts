@@ -1,3 +1,4 @@
+import { env } from "@/server/env";
 import { writingFilms } from "../activity";
 import { applyRevision, createFilm, ledgerUsage, readFilmText } from "../filmFiles";
 import { filmsRoot } from "../films";
@@ -23,6 +24,9 @@ export function setModelForTests(m: PeModel | null): void {
   override = m;
 }
 const model = (): PeModel => override ?? openAiModel();
+export const getModel = model;
+/** Is there a model to call? (a test fake, or an OpenAI key in .env) */
+export const hasModel = (): boolean => !!override || !!(env().OPENAI_API_KEY || process.env.OPENAI_API_KEY);
 
 /** one Writer call at a time: each one spends credits */
 let busy = false;

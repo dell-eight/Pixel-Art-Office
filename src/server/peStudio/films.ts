@@ -19,6 +19,8 @@ export interface StudioState {
   gate2?: GateState;
   writer?: WriterRecord;
   usage?: FilmUsage;
+  /** every ElevenLabs voice take, for the month's spend line */
+  voiceLog?: { at: string; chars: number }[];
 }
 
 export function filmsRoot(): string {
@@ -134,6 +136,7 @@ function summarize(name: string, dir: string): FilmSummary | null {
     gate2: state.gate2 ?? null,
     usage: state.usage ? { estUsd: totalUsd(state.usage), calls: Object.values(state.usage).reduce((n, u) => n + u.calls, 0) } : null,
     writing: writingFilms().has(name),
+    drawSheet: exists(dir, "draw", "contact.jpg"),
   };
 }
 

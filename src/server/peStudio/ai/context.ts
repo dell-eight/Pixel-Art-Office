@@ -83,6 +83,9 @@ const norm = (s: string) =>
     .replace(/^lemo\s*-\s*/, "")
     .replace(/\b(how|why|does|do|a|an|the|works?|work|is|are|to|of|in|it|your|you|what|keeps?|makes?)\b/g, " ")
     .replace(/[^a-z0-9]+/g, " ")
+    .split(" ")
+    .map((w) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w))
+    .join(" ")
     .trim();
 
 /**

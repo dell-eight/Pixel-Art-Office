@@ -79,7 +79,7 @@ describe("stage plan", () => {
     // the next stage is voice, which only needs script.json and timing.js: a missing mix.mjs blocks the sound stage only
     fs.rmSync(path.join(dir, "mix.mjs"));
     expect(runnableCheck(dir).ok).toBe(true);
-    expect(stageBlockers(dir, "sound")).toEqual(["mix.mjs"]);
+    expect(stageBlockers(dir, "sound")).toEqual(["mix.mjs", "voice/voice.mp3", "voice/words.json"]);
     fs.rmSync(path.join(dir, "timing.js"));
     expect(runnableCheck(dir)).toEqual({ ok: false, missing: ["timing.js"] });
   });
@@ -105,12 +105,15 @@ describe("stage plan", () => {
     expect(nextStage(dir)).toBe("voice");
     touch("voice/voice.mp3", "x", 50);
     touch("voice/words.json", "{}", 50);
+    // an older film with a page and cues counts as drawn; only films the studio made are checked against script.json
     expect(nextStage(dir)).toBe("sound");
     touch("out/mix.wav", "x", 40);
     expect(nextStage(dir)).toBe("render");
     touch("how-a-thermos-works.mp4", "x", 30);
     expect(nextStage(dir)).toBe("qc");
     touch("qc/report.json", "{}", 20);
+    expect(nextStage(dir)).toBe("thumb");
+    touch("thumbnail.png", "x", 10);
     expect(nextStage(dir)).toBeNull();
     // the page changed after the render: render (and so checks) are out of date again
     touch("index.html", "new", 0);
@@ -130,7 +133,7 @@ describe("startRun checks", () => {
 
   it("refuses the paid voice stage without confirmation", () => {
     layout();
-    expect(() => startRun("x", dir, { from: "voice" })).toThrow(/ElevenLabs credits/);
+    expect(() => startRun("x", dir, { from: "voice" })).toThrow(/ElevenLabs and OpenAI credits/);
   });
 
   it("refuses to start when everything is current and no stage is named", () => {
@@ -140,6 +143,7 @@ describe("startRun checks", () => {
     touch("out/mix.wav", "x", 40);
     touch("how-a-thermos-works.mp4", "x", 30);
     touch("qc/report.json", "{}", 20);
+    touch("thumbnail.png", "x", 10);
     expect(() => startRun("x", dir)).toThrow(/up to date/);
   });
 

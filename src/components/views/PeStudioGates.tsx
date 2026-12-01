@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { MechanicalButton } from "@/components/ui/MechanicalButton";
 import type { ToastItem } from "@/components/ui/ToastContainer";
 import type { FilmSummary, GateState } from "@/shared/peStudio";
+import { SuggestTopics } from "./PeStudioBatch";
 
 type Toast = (type: ToastItem["type"], title: string, message: string) => void;
 
@@ -114,6 +115,14 @@ export function NewFilmModal({
           aria-label="Topic"
           data-testid="new-film-topic"
           className="w-full bg-[#06080c] border border-[#272a3b] rounded px-3 py-2 text-label-md text-on-surface"
+        />
+        <SuggestTopics
+          count={5}
+          onToast={onToast}
+          onPick={(c) => {
+            setTopic(c.topic);
+            setDup(null);
+          }}
         />
         {dup && (
           <div className="text-label-sm text-primary" data-testid="new-film-duplicate">
@@ -314,7 +323,7 @@ export function ScriptGate({ film, onChanged, onToast }: { film: FilmSummary; on
 }
 
 /** Watch the film, then Gate 2 (studio films only): approve for logging, send back with a note, or park. */
-export function FinalGate({ film, onChanged, onToast }: { film: FilmSummary; onChanged: () => void; onToast: Toast }) {
+export function FinalGate({ film, onChanged, onToast, onRedraw }: { film: FilmSummary; onChanged: () => void; onToast: Toast; onRedraw?: () => void }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -322,7 +331,7 @@ export function FinalGate({ film, onChanged, onToast }: { film: FilmSummary; onC
   const gate = film.gate2;
   const v = film.run?.finishedAt ?? film.updatedAt;
 
-  const decide = async (decision: "approve" | "changes" | "reject") => {
+  const decide = async (decision: "approve" | "changes" | "reject", redraw = false) => {
     setBusy(true);
     setProblem(null);
     try {
@@ -332,11 +341,14 @@ export function FinalGate({ film, onChanged, onToast }: { film: FilmSummary; onC
         if (decision === "approve") onToast("success", "Gate 2", "Final cut approved. It can be logged to the sheet.");
         setNote("");
         onChanged();
+        if (redraw) onRedraw?.();
       }
     } finally {
       setBusy(false);
     }
   };
+
+  const problems = film.qc?.look?.problems ?? [];
 
   return (
     <div className="space-y-1.5" data-testid="pe-studio-final">
@@ -359,6 +371,15 @@ export function FinalGate({ film, onChanged, onToast }: { film: FilmSummary; onC
             Watch it with the sound on: the checks only measure loudness, they cannot hear. {film.qc ? `Checks: ${film.qc.verdict.toUpperCase()}.` : "No checks yet."}
           </div>
           {gate?.note && gate.status !== "approved" && <div className="font-mono text-label-xs text-on-surface-variant">Note: {gate.note}</div>}
+          {problems.length > 0 && (
+            <button
+              className="font-mono text-label-xs text-primary hover:underline"
+              onClick={() => setNote((n) => [n, ...problems.map((p) => p.what)].filter(Boolean).join("\n"))}
+              data-testid="gate2-use-checker"
+            >
+              ADD THE CHECKER&apos;S {problems.length} NOTE{problems.length > 1 ? "S" : ""} TO MY NOTE
+            </button>
+          )}
           {problem && <div className="font-mono text-label-xs text-error break-words">{problem}</div>}
           <textarea
             value={note}
@@ -375,6 +396,11 @@ export function FinalGate({ film, onChanged, onToast }: { film: FilmSummary; onC
             <MechanicalButton size="sm" variant="secondary" disabled={busy || note.trim().length < 3} onClick={() => void decide("changes")}>
               SEND BACK
             </MechanicalButton>
+            {onRedraw && (
+              <MechanicalButton size="sm" variant="secondary" disabled={busy || note.trim().length < 3} onClick={() => void decide("changes", true)} data-testid="gate2-redraw">
+                SEND BACK + REDRAW
+              </MechanicalButton>
+            )}
             <MechanicalButton size="sm" variant="danger" disabled={busy || gate?.status === "rejected"} onClick={() => void decide("reject")}>
               REJECT
             </MechanicalButton>
