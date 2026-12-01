@@ -24,6 +24,13 @@ repost"), you may do the whole flow without asking again, **except** where this 
   Episode 2's example: "Why does a toilet flush when there's no pump anywhere in it?" / "Because the hidden pipe in the base
   fills completely with water and turns into a siphon — and falling water drags everything behind it."
   Never invent stats, brands or claims that are not in the plan's facts.
+- **Thumbnail (never skip, for posting AND scheduling):** every reel must go out with its dedicated thumbnail, not an auto-picked frame. Find it in
+  the film folder (`<film folder>\thumbnail.png`) or the sheet (column **Thumbnail Local Path**, Drive link in **Thumbnail**). If it does not exist yet,
+  make it first with the `lemo-thumbnail` skill (and fill both sheet columns). Do not post or schedule until the cover step below is done.
+- **Instagram cover is phone-only (the user's rule).** The Instagram reel cover can only be set in the Instagram phone app, so never try it on
+  desktop. For every Instagram post or schedule, tell the user to set the cover on their phone and hand them what they need: the thumbnail's
+  Drive link (sheet column **Thumbnail**, the Drive `Thumbnails` folder) so they can open or save it on the phone. Facebook is the only
+  cover you set yourself (cover step below). Say plainly in the report that the Instagram cover is theirs to set.
 - Target: the **Pocket Engineer** Page (Meta Business Suite asset id `1421239844413926`). Format: **Reel** (Facebook treats every video as a reel).
 
 ## What you cannot do, and what the user must do
@@ -42,14 +49,21 @@ repost"), you may do the whole flow without asking again, **except** where this 
 2. Click the Description field and type the caption exactly (newlines included). Read it back with `javascript_tool`
    (`textarea.value`) and confirm it matches, including the emoji and all five hashtags.
 3. Click **Add Video**, user picks the file, wait for 100% and check the name (above).
-4. **Next** to Edit. Add **no audio** from Facebook's library (no music, ever, unless the user asks). Leave original audio volume at maximum. **Next**.
+4. **Cover/thumbnail:** in the Edit step open the cover option ("Select cover" / "Thumbnail" > upload from device) and have the user pick the
+   thumbnail file (same native-dialog rule as the video: paste the full path from the sheet's Thumbnail Local Path into File name, Enter).
+   Verify the preview shows the new cover (title text and orange part visible) before continuing. Do the same when using **Schedule**.
+   **Next** to Edit. Add **no audio** from Facebook's library (no music, ever, unless the user asks). Leave original audio volume at maximum. **Next**.
 5. Share step. Required settings: **Share now**, visibility **Public**, remixing allowed (default). Leave "Closed captions"
    unchecked (the captions are burned in; a second set would double up). Leave groups, playlist and poll off.
    - **Share to story toggle:** it was off by default but got switched on during Episode 2 and the user then chose "Reel and story".
      Do not change it yourself. If it is on and you did not hear the user ask for a story, **stop and ask** ("reel only, or reel and story?").
    - The copyright check ("safe to publish") is optional; wait a few seconds for it, but a still-running check does not block posting.
-   - There is **no AI-label option** in this composer (Advanced settings only has Allow embedding and Tracking). Do not claim the
-     label was applied. Tell the user, and tell them to look for an "AI info" setting in the post's menu once it is live.
+   - **AI label: always choose it, checked, on every post** (the user's standing instruction). The Business Suite composer's Advanced
+     settings has not shown the option (it only had Allow embedding and Tracking). If the AI label does not show there, switch to the
+     Facebook reel composer `https://www.facebook.com/reels/create` (user-supplied fallback), redo the steps there (description,
+     file pick, no audio, Share now, Public) and look for the AI label option on the final share step or in its advanced settings.
+     Only say the label was applied once you have seen it checked on screen. If neither composer offers it, stop before Share and
+     tell the user, instead of posting without it.
 6. Click **Share**. A "Reel processing" dialog appears ("it will be published and you will be notified"): click **Done**.
    That means *submitted*, not *live*.
 
