@@ -70,6 +70,66 @@ export const STUDIO_DESKS: readonly StudioDesk[] = [
 
 export const STUDIO_GRID = { cols: 28, rows: 17, tile: 16 } as const;
 
+/** The four stages the studio can run by itself (no AI): each is run by one desk. */
+export const RUN_STAGES = ["voice", "sound", "render", "qc"] as const;
+export type RunStageId = (typeof RUN_STAGES)[number];
+
+export const RUN_STAGE_INFO: Record<RunStageId, { label: string; desk: string; paid: boolean; what: string }> = {
+  voice: { label: "Voice", desk: "voice", paid: true, what: "ElevenLabs voice + word timings" },
+  sound: { label: "Sound", desk: "sound", paid: false, what: "sound effects and the mix (-14 LUFS)" },
+  render: { label: "Render", desk: "render", paid: false, what: "draw every frame, encode the MP4, poster and SRT" },
+  qc: { label: "Checks", desk: "qc", paid: false, what: "size, fps, length, loudness and a contact sheet" },
+};
+
+export type RunStatus = "running" | "done" | "failed" | "cancelled" | "interrupted";
+export type StageStatus = "pending" | "running" | "done" | "skipped" | "failed";
+
+export interface StageState {
+  id: RunStageId;
+  status: StageStatus;
+  startedAt?: string;
+  finishedAt?: string;
+  message?: string;
+  progress?: number;
+}
+
+export interface RunState {
+  id: string;
+  status: RunStatus;
+  startedAt: string;
+  finishedAt?: string;
+  stages: StageState[];
+  error?: string;
+  /** last lines of output from the scripts (never contains keys) */
+  log: string[];
+}
+
+export interface QcCheck {
+  id: string;
+  label: string;
+  status: "pass" | "warn" | "fail";
+  detail: string;
+}
+
+export interface QcReport {
+  at: string;
+  verdict: "pass" | "warn" | "fail";
+  checks: QcCheck[];
+  measured: { width: number; height: number; fps: number; durationSec: number; hasAudio: boolean; lufs: number | null; truePeakDb: number | null };
+}
+
+/** Live event pushed over /api/pe-studio/events while a run is going. */
+export interface StudioRunEvent {
+  type: "run:start" | "stage:start" | "stage:progress" | "stage:end" | "run:end";
+  film: string;
+  stage?: RunStageId;
+  status?: RunStatus | StageStatus;
+  progress?: number;
+  message: string;
+  level: "info" | "warn" | "error";
+  at: string;
+}
+
 /** One film folder as the studio sees it. */
 export interface FilmSummary {
   /** folder name under PE_OUTPUT_ROOT */
@@ -88,6 +148,16 @@ export interface FilmSummary {
   logged: null | { rowNumber: number; slot: string; at: string; driveLink: string | null; fileName: string };
   /** folder modified time (ms since epoch) */
   updatedAt: number;
+  /** can the studio run this folder's scripts? Older folders use a different layout. */
+  runnable: { ok: boolean; missing: string[] };
+  /** the first stage whose output is missing or older than its inputs; null when everything is current */
+  nextStage: RunStageId | null;
+  /** characters the voice stage would send to ElevenLabs */
+  voiceChars: number;
+  run: RunState | null;
+  /** true only while this server process is really running it */
+  running: boolean;
+  qc: QcReport | null;
 }
 
 export interface LogResult {

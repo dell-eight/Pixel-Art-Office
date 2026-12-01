@@ -119,9 +119,14 @@ example files from disk, so the rules stay in one place (the skill files) and ar
    world (`src/shared/worlds/reelOffice.ts`, `src/shared/worlds/peStudio.ts`); the studio floor with idle characters;
    film list from the output folder; a "Log to sheet" button (port of `log-to-sheet.mjs` to
    `src/server/peStudio/logToSheet.ts`, route `POST /api/pe-studio/films/[name]/log`).
-2. **Phase 2: the script desks (no AI).** Turn `src/worker/index.ts` into a real DB-polled runner for `lemo-film` jobs
-   (renders take 3-5 min, so they can't live in a request). For a folder that already has `script.json` +
-   `index.html`: VOICE → SOUND → RENDER → QC (measured part) → LOG, with SSE progress and the characters walking.
+2. **Phase 2: the script desks (no AI). Built 2026-12-01.** Voice (ElevenLabs, asks first), Sound, Render and Checks run from
+   the browser for any folder in the studio layout (`script.json`, `timing.js`, `sfx.mjs`, `mix.mjs`, `srt.mjs`,
+   `index.html`; 14 of the 15 existing films, the older `kettle-works` layout cannot run). Differences from the plan:
+   the stages run **inside the server process** (like the weekly batch steps), one film at a time, instead of a
+   DB-polled worker; the state lives in each film folder (`.pe-studio.json`), not in the Job table, so the Reel Office
+   kanban is untouched; progress goes over its own SSE route `/api/pe-studio/events`. Checks are size, fps, length,
+   loudness, true peak and a 12-frame contact sheet. **LOG stays a separate, confirmed button**: `post.json` (caption)
+   is written by the AI desks in Phase 3, and Gate 2 is you watching the film.
 3. **Phase 3: the AI desks.** SCOUT, WRITE, DRAW, the vision part of QC, THUMB, on the OpenAI API (§4). Gate 1 and Gate 2
    panels (video player + thumbnail + "send back to ..." with note). A "New film" button: empty → SCOUT; or a topic you
    typed → WRITE.

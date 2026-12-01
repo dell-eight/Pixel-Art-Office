@@ -54,6 +54,10 @@ const EnvSchema = z.object({
   PE_SHEET_WEBHOOK_URL: optStr,
   PE_SHEET_SECRET: optStr,
   PE_DRIVE_DIR: optStr,
+  /** the Lemo-Opuscar library the film pages are rendered with (default: ~/lemo-opuscar) */
+  LEMO_LIB_DIR: optStr,
+  /** parallel browser workers for a film render (a render on its own can use up to 6) */
+  PE_STUDIO_RENDER_WORKERS: z.coerce.number().int().min(1).max(6).default(4),
   PE_LOUDNESS_TARGET_LUFS: z.coerce.number().default(-14),
   PE_LOUDNESS_FLOOR_LUFS: z.coerce.number().default(-16),
   /** build the CapCut draft through capcut-mcp after the edit kit ("false" to disable) */

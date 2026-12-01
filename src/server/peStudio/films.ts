@@ -1,13 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { env } from "@/server/env";
-import { FILM_STAGES, type FilmStage, type FilmSummary } from "@/shared/peStudio";
+import { FILM_STAGES, type FilmStage, type FilmSummary, type QcReport, type RunState } from "@/shared/peStudio";
+import { isRunning } from "./activity";
+import { nextStage, runnableCheck, voiceChars } from "./stagePlan";
 
 /** Written next to the film once it has been logged to the sheet. Never holds secrets. */
 export const STUDIO_STATE_FILE = ".pe-studio.json";
 
 export interface StudioState {
   logged?: NonNullable<FilmSummary["logged"]>;
+  run?: RunState;
+  qc?: QcReport;
 }
 
 export function filmsRoot(): string {
@@ -70,7 +74,7 @@ export function writeStudioState(dir: string, state: StudioState): void {
 /** Pure: which stage do these files add up to? */
 export function stageFromFiles(f: FilmSummary["files"], logged: boolean): FilmStage {
   if (logged) return "logged";
-  if (f.post) return "ready";
+  if (f.post && f.video && f.thumbnail) return "ready";
   if (f.thumbnail && f.video) return "thumbnail";
   if (f.video) return "rendered";
   if (f.page) return "drawn";
@@ -94,6 +98,12 @@ function summarize(name: string, dir: string): FilmSummary | null {
   const state = readStudioState(dir);
   const post = readJson<{ title?: string }>(path.join(dir, "post.json"));
   const script = readJson<{ title?: string }>(path.join(dir, "script.json"));
+  const running = isRunning(name);
+  let run = state.run ?? null;
+  // a run saved as "running" that this process isn't running was cut off (server restarted)
+  if (run && run.status === "running" && !running) {
+    run = { ...run, status: "interrupted", stages: run.stages.map((st) => (st.status === "running" ? { ...st, status: "failed", message: "Interrupted" } : st)) };
+  }
   let updatedAt = 0;
   try {
     updatedAt = fs.statSync(dir).mtimeMs;
@@ -107,6 +117,12 @@ function summarize(name: string, dir: string): FilmSummary | null {
     files,
     logged: state.logged ?? null,
     updatedAt,
+    runnable: runnableCheck(dir),
+    nextStage: nextStage(dir),
+    voiceChars: voiceChars(dir),
+    run,
+    running,
+    qc: state.qc ?? null,
   };
 }
 

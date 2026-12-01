@@ -1,0 +1,97 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { env } from "@/server/env";
+import { RUN_STAGES, type RunStageId } from "@/shared/peStudio";
+
+/** Files a film folder needs before the studio can run its scripts. Older folders use another layout. */
+export const REQUIRED_FILES = ["script.json", "timing.js", "sfx.mjs", "mix.mjs", "srt.mjs", "index.html"] as const;
+
+export function lemoLibDir(): string {
+  return path.resolve(env().LEMO_LIB_DIR || path.join(os.homedir(), "lemo-opuscar"));
+}
+
+export const RENDER_SCRIPT = (lib = lemoLibDir()) => path.join(lib, "core", "render", "video.mjs");
+
+/** The series voice script and its timing helper live in the reel-editor skill; films made before it lack gen-voice.mjs. */
+export const VOICE_SKILL_DIR = path.join(process.cwd(), ".claude", "skills", "pocket-engineer-reel-editor", "voice");
+
+const mtime = (...p: string[]): number => {
+  try {
+    return fs.statSync(path.join(...p)).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
+
+const has = (...p: string[]): boolean => mtime(...p) > 0;
+
+export function runnableCheck(dir: string): { ok: boolean; missing: string[] } {
+  const missing: string[] = REQUIRED_FILES.filter((f) => !has(dir, f));
+  return { ok: missing.length === 0, missing };
+}
+
+export function readScript(dir: string): { lines?: string[]; voiceId?: string; title?: string } | null {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, "script.json"), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+export function voiceChars(dir: string): number {
+  const lines = readScript(dir)?.lines;
+  return Array.isArray(lines) ? lines.join(" ").length : 0;
+}
+
+/** NAME and poster time as the film's own build.sh sets them, so the studio's output matches the old command-line builds. */
+export function parseBuildSh(dir: string): { name: string | null; posterAt: number | null } {
+  let text = "";
+  try {
+    text = fs.readFileSync(path.join(dir, "build.sh"), "utf8");
+  } catch {
+    return { name: null, posterAt: null };
+  }
+  const name = /^NAME="([^"\r\n]+)"/m.exec(text)?.[1] ?? null;
+  const ss = /-ss\s+([0-9.]+)\s+-i/.exec(text)?.[1];
+  return { name: name && /^[\w.-]+$/.test(name) ? name : null, posterAt: ss ? Number(ss) : null };
+}
+
+export function slugify(s: string): string {
+  return s.toLowerCase().replace(/^lemo\s*-\s*/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "film";
+}
+
+/** The name of the final MP4 (without extension). */
+export function finalName(dir: string): string {
+  return parseBuildSh(dir).name ?? slugify(readScript(dir)?.title || path.basename(dir));
+}
+
+/**
+ * Is the stage's output present and not older than its inputs? Re-running a stage whose inputs changed
+ * (a new script, an edited page) is what "incomplete" means here.
+ */
+export function stageCurrent(dir: string, stage: RunStageId): boolean {
+  const voice = Math.min(mtime(dir, "voice", "voice.mp3"), mtime(dir, "voice", "words.json"));
+  switch (stage) {
+    case "voice":
+      return voice > 0 && voice >= mtime(dir, "script.json");
+    case "sound": {
+      const mix = mtime(dir, "out", "mix.wav");
+      return mix > 0 && voice > 0 && mix >= Math.max(voice, mtime(dir, "sfx.mjs"), mtime(dir, "mix.mjs"));
+    }
+    case "render": {
+      const fin = mtime(dir, `${finalName(dir)}.mp4`);
+      return fin > 0 && fin >= Math.max(mtime(dir, "index.html"), mtime(dir, "out", "mix.wav"));
+    }
+    case "qc": {
+      const q = mtime(dir, "qc", "report.json");
+      return q > 0 && q >= mtime(dir, `${finalName(dir)}.mp4`);
+    }
+  }
+}
+
+/** First stage that needs running; null when the film is current. */
+export function nextStage(dir: string): RunStageId | null {
+  for (const s of RUN_STAGES) if (!stageCurrent(dir, s)) return s;
+  return null;
+}

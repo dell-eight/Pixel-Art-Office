@@ -1,12 +1,15 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { drawCharacterSprite, drawPixelText, ROLE_PALETTES } from "@/components/office/pixelSprites";
+import { COURIER_PALETTE, drawCharacterSprite, drawPixelText, ROLE_PALETTES } from "@/components/office/pixelSprites";
+import { ROLE_WORK_ACTION } from "@/shared/officeState";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { MechanicalButton } from "@/components/ui/MechanicalButton";
 import type { ToastItem } from "@/components/ui/ToastContainer";
 import {
   FILM_STAGES,
+  RUN_STAGES,
+  RUN_STAGE_INFO,
   STAGE_LABEL,
   STUDIO_DESKS,
   STUDIO_GRID,
@@ -14,6 +17,9 @@ import {
   type FilmStage,
   type FilmSummary,
   type LogResult,
+  type RunStageId,
+  type StudioDesk,
+  type StudioRunEvent,
 } from "@/shared/peStudio";
 
 const ORANGE = "#FF5A1F";
@@ -25,7 +31,23 @@ const W = STUDIO_GRID.cols * STUDIO_GRID.tile;
 const H = STUDIO_GRID.rows * STUDIO_GRID.tile;
 
 /** One frame of the studio floor. `stage` lights the desks whose work the selected film already has. */
-function drawStudio(ctx: CanvasRenderingContext2D, frame: number, stage: FilmStage | null): void {
+interface Handoff {
+  from: string;
+  to: string;
+  /** performance.now() when the courier set off */
+  t0: number;
+}
+const HANDOFF_MS = 1400;
+const deskById = (id: string): StudioDesk | undefined => STUDIO_DESKS.find((d) => d.id === id);
+
+function drawStudio(
+  ctx: CanvasRenderingContext2D,
+  frame: number,
+  stage: FilmStage | null,
+  activeDesk: string | null,
+  handoff: Handoff | null,
+  banner: string,
+): void {
   ctx.imageSmoothingEnabled = false;
   const T = STUDIO_GRID.tile;
 
@@ -46,7 +68,7 @@ function drawStudio(ctx: CanvasRenderingContext2D, frame: number, stage: FilmSta
   ctx.fillStyle = BLUE;
   ctx.fillRect(T * 9, 3, T * 10, 1);
   drawPixelText(ctx, "POCKET ENGINEER STUDIO", T * 9 + 10, 8, ORANGE);
-  drawPixelText(ctx, stage ? `FILM: ${STAGE_LABEL[stage]}` : "NO FILM SELECTED", T * 9 + 10, 16, "#F4F4F0");
+  drawPixelText(ctx, banner || (stage ? `FILM: ${STAGE_LABEL[stage]}` : "NO FILM SELECTED"), T * 9 + 10, 16, banner ? "#2dd4bf" : "#F4F4F0");
 
   const reached = stage ? stageIndex(stage) : -1;
 
@@ -63,19 +85,37 @@ function drawStudio(ctx: CanvasRenderingContext2D, frame: number, stage: FilmSta
     // monitor
     ctx.fillStyle = "#06080c";
     ctx.fillRect(x + 14, y + 3, 20, 11);
+    const working = activeDesk === d.id;
     const done = reached >= stageIndex(d.doneAt);
-    ctx.fillStyle = done ? "#2dd4bf" : "#35607f";
+    ctx.fillStyle = working ? (frame % 2 === 0 ? "#f59e0b" : "#fbbf24") : done ? "#2dd4bf" : "#35607f";
     ctx.fillRect(x + 16, y + 5, 16, 7);
     // status diode and kind tag
-    ctx.fillStyle = done ? "#22c55e" : "#4b5563";
+    ctx.fillStyle = working ? "#f59e0b" : done ? "#22c55e" : "#4b5563";
     ctx.fillRect(x - 5, y + 6, 4, 4);
     ctx.fillStyle = KIND_COLOR[d.kind];
     ctx.fillRect(x - 5, y + 12, 4, 2);
     // character sitting behind the desk, idle
-    drawCharacterSprite(ctx, ROLE_PALETTES[d.look], x + 12, y - 26, "idle", frame, "typing", "down");
+    drawCharacterSprite(ctx, ROLE_PALETTES[d.look], x + 12, y - 26, working ? "working" : "idle", frame, ROLE_WORK_ACTION[d.look], "down");
     // name plate
     drawPixelText(ctx, d.code, x + 2, y + T + 8, "#F4F4F0");
     drawPixelText(ctx, d.name, x + 2, y + T + 15, "#9aa3b2");
+  }
+
+  // the courier carries the film from the desk that finished to the next one
+  if (handoff) {
+    const a = deskById(handoff.from);
+    const b = deskById(handoff.to);
+    if (a && b) {
+      const p = Math.min(1, (performance.now() - handoff.t0) / HANDOFF_MS);
+      const ax = a.col * T + 12;
+      const ay = a.row * T + 24;
+      const bx = b.col * T + 12;
+      const by = b.row * T + 24;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+      drawCharacterSprite(ctx, COURIER_PALETTE, ax + dx * p, ay + dy * p, "walking", frame, "launching", facing, { isCourier: true });
+    }
   }
 
   // the two gate doors on the right wall
@@ -99,7 +139,7 @@ function drawStudio(ctx: CanvasRenderingContext2D, frame: number, stage: FilmSta
   }
 }
 
-function StudioFloor({ stage }: { stage: FilmStage | null }) {
+function StudioFloor({ stage, activeDesk, handoff, banner }: { stage: FilmStage | null; activeDesk: string | null; handoff: Handoff | null; banner: string }) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [scale, setScale] = useState(2);
@@ -117,14 +157,15 @@ function StudioFloor({ stage }: { stage: FilmStage | null }) {
 
   useEffect(() => {
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => setFrame((f) => (f + 1) % 8), 450);
+    // faster while something moves (a desk is working or the courier is walking)
+    const t = setInterval(() => setFrame((f) => (f + 1) % 8), activeDesk || handoff ? 160 : 450);
     return () => clearInterval(t);
-  }, []);
+  }, [activeDesk, handoff]);
 
   useEffect(() => {
     const ctx = canvasRef.current?.getContext("2d");
-    if (ctx) drawStudio(ctx, frame, stage);
-  }, [frame, stage, scale]);
+    if (ctx) drawStudio(ctx, frame, stage, activeDesk, handoff, banner);
+  }, [frame, stage, scale, activeDesk, handoff, banner]);
 
   return (
     <div ref={wrapRef} className="flex-1 min-h-0 min-w-0 flex items-center justify-center bg-[#0b0d19] border border-[#272a3b] rounded">
@@ -161,6 +202,123 @@ const FILE_LABELS: { key: keyof FilmSummary["files"]; label: string }[] = [
   { key: "post", label: "post.json" },
 ];
 
+const STATUS_STYLE: Record<string, string> = {
+  pending: "text-outline",
+  running: "text-primary",
+  done: "text-secondary",
+  skipped: "text-outline",
+  failed: "text-error",
+};
+
+function RunPanel({
+  film,
+  live,
+  otherRunning,
+  starting,
+  onRun,
+  onCancel,
+}: {
+  film: FilmSummary;
+  live: { stage: RunStageId | null; progress?: number; message: string } | null;
+  otherRunning: string | null;
+  starting: boolean;
+  onRun: (from?: RunStageId) => void;
+  onCancel: () => void;
+}) {
+  const [showLog, setShowLog] = useState(false);
+  const run = film.run;
+  const stageState = (id: RunStageId) => run?.stages.find((s) => s.id === id);
+
+  if (!film.runnable.ok) {
+    return (
+      <div className="font-mono text-label-xs text-on-surface-variant" data-testid="pe-studio-notrunnable">
+        Older folder layout, so the studio cannot run it (missing {film.runnable.missing.join(", ")}). It can still be logged.
+      </div>
+    );
+  }
+
+  const next = film.nextStage;
+  return (
+    <div className="space-y-1.5" data-testid="pe-studio-run">
+      <div className="font-mono text-label-xs text-outline uppercase tracking-wider">Run</div>
+      <ul className="space-y-0.5">
+        {RUN_STAGES.map((id) => {
+          const st = stageState(id);
+          const status = film.running && st?.status === "running" ? "running" : (st?.status ?? "pending");
+          const pct = status === "running" ? (live?.stage === id ? live.progress : st?.progress) : undefined;
+          return (
+            <li key={id} className="flex items-center gap-2 font-mono text-label-xs">
+              <span className={`w-16 ${STATUS_STYLE[status]}`}>{RUN_STAGE_INFO[id].label}{RUN_STAGE_INFO[id].paid ? " $" : ""}</span>
+              <span className="flex-1 h-1 bg-[#272a3b] rounded overflow-hidden">
+                <span
+                  className={`block h-full ${status === "failed" ? "bg-error" : status === "done" ? "bg-secondary" : "bg-primary"}`}
+                  style={{ width: `${Math.round((status === "done" ? 1 : (pct ?? 0)) * 100)}%` }}
+                />
+              </span>
+              <button
+                className="text-outline hover:text-primary disabled:opacity-40 disabled:hover:text-outline"
+                disabled={film.running || starting || !!otherRunning}
+                onClick={() => onRun(id)}
+                title={`Run from ${RUN_STAGE_INFO[id].label}: ${RUN_STAGE_INFO[id].what}`}
+                aria-label={`Run from ${RUN_STAGE_INFO[id].label}`}
+              >
+                ↻
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      {film.running && live?.message && <div className="font-mono text-label-xs text-on-surface-variant truncate" title={live.message}>{live.message}</div>}
+      {run?.status === "failed" && run.error && <div className="font-mono text-label-xs text-error break-words" data-testid="pe-studio-run-error">{run.error}</div>}
+      {run?.status === "interrupted" && <div className="font-mono text-label-xs text-on-surface-variant">The last run was cut off (the server restarted).</div>}
+      {run?.status === "cancelled" && <div className="font-mono text-label-xs text-on-surface-variant">Cancelled.</div>}
+      {otherRunning && <div className="font-mono text-label-xs text-on-surface-variant">&quot;{otherRunning}&quot; is running. One film at a time.</div>}
+
+      <div className="flex flex-wrap gap-2 items-center">
+        {film.running ? (
+          <MechanicalButton size="sm" variant="danger" onClick={onCancel}>CANCEL</MechanicalButton>
+        ) : (
+          <MechanicalButton size="sm" disabled={!next || starting || !!otherRunning} onClick={() => onRun()}>
+            {starting ? "STARTING..." : next ? `RUN FROM ${RUN_STAGE_INFO[next].label.toUpperCase()}` : "UP TO DATE"}
+          </MechanicalButton>
+        )}
+        {run && run.log.length > 0 && (
+          <button className="font-mono text-label-xs text-primary hover:underline" onClick={() => setShowLog((v) => !v)}>
+            {showLog ? "HIDE LOG" : "SHOW LOG"}
+          </button>
+        )}
+      </div>
+      {showLog && run && (
+        <pre className="font-mono text-label-xs text-on-surface-variant bg-[#06080c] border border-[#272a3b] rounded p-2 whitespace-pre-wrap break-words max-h-32 overflow-y-auto" data-testid="pe-studio-log">
+          {run.log.slice(-40).join("\n")}
+        </pre>
+      )}
+
+      {film.qc && (
+        <div className="pt-1 space-y-1" data-testid="pe-studio-qc">
+          <div className="font-mono text-label-xs text-outline uppercase tracking-wider">
+            Checks: <span className={film.qc.verdict === "pass" ? "text-secondary" : film.qc.verdict === "warn" ? "text-primary" : "text-error"}>{film.qc.verdict.toUpperCase()}</span>
+          </div>
+          <ul className="font-mono text-label-xs space-y-0.5">
+            {film.qc.checks.map((c) => (
+              <li key={c.id} className={c.status === "pass" ? "text-on-surface-variant" : c.status === "warn" ? "text-primary" : "text-error"}>
+                {c.status === "pass" ? "✓" : c.status === "warn" ? "!" : "✗"} {c.label}: {c.detail}
+              </li>
+            ))}
+          </ul>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={`/api/pe-studio/films/${encodeURIComponent(film.name)}/file?path=qc/contact.jpg&v=${encodeURIComponent(film.qc.at)}`}
+            alt="Contact sheet: 12 frames spread over the film"
+            className="w-full rounded border border-[#272a3b]"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export interface PeStudioViewProps {
   onToast: (type: ToastItem["type"], title: string, message: string) => void;
 }
@@ -173,6 +331,11 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
   const [busy, setBusy] = useState<null | "dry-run" | "log" | "link">(null);
   const [confirmLog, setConfirmLog] = useState(false);
   const [preview, setPreview] = useState<LogResult | null>(null);
+  const [live, setLive] = useState<{ film: string; stage: RunStageId | null; progress?: number; message: string } | null>(null);
+  const [handoff, setHandoff] = useState<Handoff | null>(null);
+  const [confirmVoice, setConfirmVoice] = useState<RunStageId | null>(null);
+  const [starting, setStarting] = useState(false);
+  const lastEnded = useRef<RunStageId | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -191,6 +354,48 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // live stage events: which desk is working, the courier between desks, and a refresh when a stage ends
+  useEffect(() => {
+    const es = new EventSource("/api/pe-studio/events");
+    es.onmessage = (m) => {
+      let msg: { kind: string; event?: StudioRunEvent; running?: string[] };
+      try {
+        msg = JSON.parse(m.data);
+      } catch {
+        return;
+      }
+      if (msg.kind === "snapshot") {
+        if (msg.running?.length) void load();
+        return;
+      }
+      const e = msg.event;
+      if (!e) return;
+      if (e.type === "stage:start" && e.stage) {
+        const from = lastEnded.current;
+        lastEnded.current = null;
+        if (from && from !== e.stage) {
+          const h: Handoff = { from: RUN_STAGE_INFO[from].desk, to: RUN_STAGE_INFO[e.stage].desk, t0: performance.now() };
+          setHandoff(h);
+          setTimeout(() => setHandoff((cur) => (cur === h ? null : cur)), HANDOFF_MS + 100);
+        }
+        setLive({ film: e.film, stage: e.stage, progress: 0, message: e.message });
+      } else if (e.type === "stage:progress") {
+        setLive((cur) => (cur && cur.film === e.film ? { ...cur, progress: e.progress ?? cur.progress, message: e.message } : cur));
+      } else if (e.type === "stage:end") {
+        if (e.status === "done" && e.stage) lastEnded.current = e.stage;
+        void load();
+      } else if (e.type === "run:end") {
+        lastEnded.current = null;
+        setLive(null);
+        void load();
+        onToast(e.level === "error" ? "error" : e.level === "warn" ? "warning" : "success", "Studio run", `${e.film}: ${e.message}`);
+      } else if (e.type === "run:start") {
+        void load();
+      }
+    };
+    return () => es.close();
+  }, [load, onToast]);
 
   const film = useMemo(() => films.find((f) => f.name === selected) ?? null, [films, selected]);
 
@@ -224,6 +429,49 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
     [film, load, onToast],
   );
 
+  const startRun = useCallback(
+    async (from?: RunStageId, allowPaid = false) => {
+      if (!film) return;
+      setStarting(true);
+      try {
+        const res = await fetch(`/api/pe-studio/films/${encodeURIComponent(film.name)}/run`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "start", from, allowPaid }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) onToast("error", "Run", data.error ?? `Failed (HTTP ${res.status})`);
+        else await load();
+      } catch {
+        onToast("error", "Run", "The request failed.");
+      } finally {
+        setStarting(false);
+      }
+    },
+    [film, load, onToast],
+  );
+
+  /** the voice stage spends ElevenLabs credits, so it always goes through the confirm dialog */
+  const requestRun = (from?: RunStageId) => {
+    const first = from ?? film?.nextStage ?? null;
+    if (first === "voice") setConfirmVoice("voice");
+    else void startRun(from);
+  };
+
+  const cancelRun = useCallback(async () => {
+    if (!film) return;
+    await fetch(`/api/pe-studio/films/${encodeURIComponent(film.name)}/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "cancel" }),
+    });
+  }, [film]);
+
+  const anyRunning = films.some((f) => f.running) || !!live;
+  const runningFilm = films.find((f) => f.running)?.name ?? live?.film ?? null;
+  const activeDesk = live?.stage ? RUN_STAGE_INFO[live.stage].desk : null;
+  const banner = live?.stage ? `${RUN_STAGE_INFO[live.stage].label.toUpperCase()} ${live.progress !== undefined ? Math.round(live.progress * 100) + "%" : ""}` : "";
+
   const canLog = !!film && film.files.post && film.files.video && sheetConfigured;
   const blocker = !film
     ? ""
@@ -237,7 +485,7 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
 
   return (
     <div className="flex-1 min-h-0 flex gap-3" data-testid="pe-studio-view">
-      <StudioFloor stage={film?.stage ?? null} />
+      <StudioFloor stage={film?.stage ?? null} activeDesk={activeDesk} handoff={handoff} banner={banner} />
 
       <aside className="w-80 shrink-0 min-h-0 flex flex-col bg-[#0b0d19] border border-[#272a3b] rounded" aria-label="Films">
         <div className="flex items-center justify-between px-3 py-2 border-b border-[#272a3b]">
@@ -281,6 +529,15 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
               ))}
             </ul>
 
+            <RunPanel
+              film={film}
+              live={live && live.film === film.name ? live : null}
+              otherRunning={anyRunning && runningFilm !== film.name ? runningFilm : null}
+              starting={starting}
+              onRun={requestRun}
+              onCancel={() => void cancelRun()}
+            />
+
             {film.logged && (
               <div className="font-mono text-label-xs text-on-surface-variant" data-testid="pe-studio-logged">
                 Logged: sheet row {film.logged.rowNumber}, slot {film.logged.slot}
@@ -323,6 +580,19 @@ export function PeStudioView({ onToast }: PeStudioViewProps) {
           </div>
         )}
       </aside>
+
+      <ConfirmDialog
+        isOpen={confirmVoice !== null}
+        danger={false}
+        title="Use ElevenLabs credits?"
+        message={`The voice stage sends about ${film?.voiceChars ?? 0} characters of "${film?.title ?? ""}" to ElevenLabs (Jarnathan, eleven_v4) and replaces voice/voice.mp3. The old take is kept as voice_prev.mp3. Sound, render and checks follow and are free.`}
+        confirmLabel="SPEND CREDITS"
+        onCancel={() => setConfirmVoice(null)}
+        onConfirm={() => {
+          setConfirmVoice(null);
+          void startRun(film?.nextStage === "voice" ? undefined : "voice", true);
+        }}
+      />
 
       <ConfirmDialog
         isOpen={confirmLog}
