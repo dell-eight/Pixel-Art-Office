@@ -16,7 +16,12 @@ the video does not show.
 - charcoal radial ground `#171B22`, camera re-framed by `zoom`, `dx`, `dy` so the cutaway is big, centred and clear of the title
 - the film's `AIR` colour is replaced by electric blue `#168BFF` when the film defines one
 - optional orange glow on the key component (`glow:[x,y]`, screen px)
-- the title: Montserrat ExtraBold, off-white `#F4F4F0`, **one orange `#FF5A1F` word**, black outline, 2 lines, at the top
+- the title: Montserrat ExtraBold, off-white `#F4F4F0`, **one orange `#FF5A1F` word**, black outline, 2 lines, starting at y 330 (not the very top)
+
+## Grid-safe zone (why the title is not at the top)
+Profile grids show only the centre of a 9:16 cover: Instagram and TikTok crop to 3:4 (y 240-1680), the Facebook feed to 4:5
+(y 285-1635). A title in the top 285 px gets cut off and viewers have to open or drag the cover to read the hook. So the **title and
+the whole object live inside y 300-1620**; the strips above and below are calm charcoal only.
 
 ## Workflow for a new reel (do it yourself, no questions)
 1. **Pick the idea.** Object = the film's machine, mechanism = the cutaway part that explains the video's one idea, key component =
@@ -28,8 +33,11 @@ the video does not show.
    pill** (pills are shapes, they can't be muted) and no dissolve or wipe.
 3. **Write the opts** `scripts/opts/<name>.json`: `{ "t", "zoom", "dx", "dy", "glow"?, "words":[...], "orange":<index> }`.
    `zoom` <1 fits tall or wide machines; `dy` > 0 pushes the subject down below the title; `dx` < 0 moves it left, > 0 right.
-   Keep the whole object inside the frame; nothing important in the bottom 20% or under the title.
-4. **Render** `node reel-thumb.mjs "<film folder>" scripts/opts/<name>.json` -> `<film folder>\thumbnail.png`. View it, then at 360 px wide.
+   Keep the whole object inside the grid-safe band (y ~720-1600, below the title); expect `zoom` around 0.6-0.8 and `dy` around +250-300.
+   `titleY` (default 330) moves the title; never set it below 300.
+4. **Render** `node reel-thumb.mjs "<film folder>" scripts/opts/<name>.json` -> `<film folder>\thumbnail.png`. View it, then check the
+   grid crops side by side and confirm the whole title and object show in all three:
+   `ffmpeg -i thumbnail.png -filter_complex "[0]split=3[a][b][c];[a]scale=540:960[f];[b]crop=1080:1440:0:240,scale=540:720,pad=540:960:0:120:gray[g];[c]crop=1080:1350:0:285,scale=540:675,pad=540:960:0:142:gray[h];[f][g][h]hstack=3" crops.png`
 5. **Check** the guide's quality checklist: object recognizable, cutaway clear, key part easy to find, orange and blue have a purpose,
    one focal point, short readable text, calm background, honest to the video. Fix `t`/`zoom`/`dx`/`dy`/title until it passes.
 6. **Hand off.** Put `"thumbnail": "thumbnail.png"` in `post.json`; `pocket-engineer-sheet-logger/scripts/log-to-sheet.mjs` copies it to

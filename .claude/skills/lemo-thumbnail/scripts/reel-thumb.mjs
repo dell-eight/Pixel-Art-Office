@@ -4,7 +4,8 @@
 // No image-generation service.
 //
 //   node reel-thumb.mjs <film folder> <opts.json> [out.png = <film folder>/thumbnail.png]
-//     opts: { t, zoom=1.3, dy=0, dx=0 (camera shift; negative moves the subject left), glow:[x,y]?, words:["NOISE","ERASES","NOISE?"], orange:1 }
+//     opts: { t, zoom=1.3, dy=0, dx=0 (camera shift; negative moves the subject left), glow:[x,y]?, words:["NOISE","ERASES","NOISE?"], orange:1, titleY=330 }
+//     Title AND subject must sit in the grid-safe band y 300-1620: profile grids show only the 3:4 / 4:5 centre of the cover.
 //   node reel-thumb.mjs <film folder> --probe <outDir> <t1> <t2> ...     contact frames (no title) to choose t, zoom, glow
 //
 // Pick t at a moment where the cutaway and the key part show, away from part-label pills (those are drawn as shapes) and dissolves.
@@ -27,6 +28,7 @@ await page.goto(`http://localhost:${srv.address().port}/index.html`); await page
 
 // 1. strip everything that is not the machine, 2. charcoal ground, 3. camera zoom: all by overriding the film's own functions
 await page.evaluate(o => {
+  window.NO_LABELS = true;   // pages built on the studio shell: no part-label pills (older pages ignore this flag)
   const proto = CanvasRenderingContext2D.prototype, fill = proto.fillText, stroke = proto.strokeText, fr = proto.fillRect;
   window.__txt = { fill, stroke }; let on = false; window.__allowText = v => { on = v; };
   proto.fillText = function (...a) { if (on) fill.apply(this, a); }; proto.strokeText = function (...a) { if (on) stroke.apply(this, a); };   // no captions, hooks, labels
@@ -56,8 +58,10 @@ if (probe) {
     window.__allowText(true);   // title: 2-5 words, white, one orange word, kept clear of the mechanism
     const words = o.words, lines = words.length > 2 ? [words.slice(0, Math.ceil(words.length / 2)), words.slice(Math.ceil(words.length / 2))] : words.map(w => [w]);
     const wid = (l, s) => { g.font = `800 ${s}px Mont`; return g.measureText(l.join(' ')).width; };
-    let size = 190; while (size > 60 && Math.max(...lines.map(l => wid(l, size))) > 940) size -= 4;
-    let idx = 0; const y0 = 150;
+    let size = 170; while (size > 60 && Math.max(...lines.map(l => wid(l, size))) > 900) size -= 4;
+    // grid-safe: profile grids crop a 9:16 cover to its centre (IG / TikTok 3:4 = y 240-1680, FB feed 4:5 = y 285-1635),
+    // so the title starts inside that band, never in the top 285 px
+    let idx = 0; const y0 = o.titleY ?? 330;
     lines.forEach((l, li) => { g.font = `800 ${size}px Mont`; g.textBaseline = 'top'; g.textAlign = 'left'; g.lineJoin = 'round';
       const sp = g.measureText(' ').width; let x = (1080 - wid(l, size)) / 2; const y = y0 + li * size * 1.06;
       for (const w of l) { g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowOffsetY = 8; g.lineWidth = 18; g.strokeStyle = '#000'; g.strokeText(w, x, y);
