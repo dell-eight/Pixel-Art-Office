@@ -16,6 +16,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { KeyboardShortcutsModal } from "@/components/ui/KeyboardShortcutsModal";
 import { ToastContainer, type ToastItem } from "@/components/ui/ToastContainer";
 import { BudgetCostsView } from "@/components/views/BudgetCostsView";
+import { PeStudioView } from "@/components/views/PeStudioView";
 import {
   OfficeFloorView,
   type CourierState,
@@ -1226,6 +1227,8 @@ export default function AppStudio() {
           isFullPageScrollTab ? "overflow-y-auto" : "overflow-hidden"
         }`}
       >
+        {activeTab === "pe-studio" && <PeStudioView onToast={addToast} />}
+
         {activeTab === "office-floor" && (
           <OfficeFloorView
             employees={employees}

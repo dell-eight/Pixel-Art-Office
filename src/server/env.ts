@@ -50,6 +50,10 @@ const EnvSchema = z.object({
   GEMINI_IMAGE_SIZE: z.string().default("2K"),
   PE_POST_TIME: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "PE_POST_TIME must be HH:mm").default("19:00"),
   PE_OUTPUT_ROOT: z.string().default("C:\\PocketEngineer_Outputs"),
+  /** Pocket Engineer Studio: Google Sheet hand-off (Apps Script web app) and the synced Drive folder */
+  PE_SHEET_WEBHOOK_URL: optStr,
+  PE_SHEET_SECRET: optStr,
+  PE_DRIVE_DIR: optStr,
   PE_LOUDNESS_TARGET_LUFS: z.coerce.number().default(-14),
   PE_LOUDNESS_FLOOR_LUFS: z.coerce.number().default(-16),
   /** build the CapCut draft through capcut-mcp after the edit kit ("false" to disable) */

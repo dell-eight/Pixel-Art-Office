@@ -2,8 +2,9 @@
 
 import React from "react";
 import { SegmentedBar } from "@/components/ui/SegmentedBar";
+import { WORLDS, type WorldId } from "@/shared/peStudio";
 
-export type TabId = "office-floor" | "pipeline-kanban" | "templates" | "content-calendar" | "staff-roster" | "budget-costs" | "settings";
+export type TabId = "pe-studio" | "office-floor" | "pipeline-kanban" | "templates" | "content-calendar" | "staff-roster" | "budget-costs" | "settings";
 
 export interface SidebarProps {
   activeTab: TabId;
@@ -20,7 +21,16 @@ export function Sidebar({
   budgetCapPhp,
   isMockMode = true,
 }: SidebarProps) {
-  const tabs: { id: TabId; label: string; icon: string }[] = [
+  const world: WorldId = activeTab === "pe-studio" ? "pe-studio" : "reel-office";
+  const selectWorld = (w: WorldId) => {
+    if (w === world) return;
+    onSelectTab(w === "pe-studio" ? "pe-studio" : "office-floor");
+  };
+  const tabs: { id: TabId; label: string; icon: string }[] = world === "pe-studio" ? [
+    { id: "pe-studio", label: "Studio Floor", icon: "movie_filter" },
+    { id: "budget-costs", label: "Budget & Costs", icon: "payments" },
+    { id: "settings", label: "Settings", icon: "settings" },
+  ] : [
     { id: "office-floor", label: "Office Floor", icon: "apartment" },
     { id: "pipeline-kanban", label: "Pipeline Kanban", icon: "view_kanban" },
     { id: "templates", label: "Hero Templates", icon: "view_in_ar" },
@@ -32,6 +42,26 @@ export function Sidebar({
 
   return (
     <aside className="fixed left-0 top-14 bottom-12 w-60 bg-[#0b0d19] z-40 flex flex-col py-3 border-r border-[#272a3b]">
+      {/* World switcher */}
+      <div className="px-2 mb-3" role="group" aria-label="World">
+        <div className="grid grid-cols-2 gap-1 p-1 bg-surface-container-low border border-[#272a3b] rounded">
+          {WORLDS.map((w) => (
+            <button
+              key={w.id}
+              onClick={() => selectWorld(w.id)}
+              aria-pressed={world === w.id}
+              data-testid={`world-${w.id}`}
+              className={`flex items-center justify-center gap-1 px-1 py-1.5 rounded font-mono text-label-xs uppercase ${
+                world === w.id ? "bg-surface-container text-primary font-bold" : "text-on-surface-variant hover:text-on-surface"
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">{w.icon}</span>
+              {w.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Channels Label */}
       <div className="px-4 mb-2">
         <span className="font-mono text-label-sm text-outline uppercase tracking-wider">
