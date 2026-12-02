@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React, { useState } from "react";
-import { cx, ToastProvider } from "./ui";
+import { api, cx, errorText, ToastProvider, useToast } from "./ui";
 
 const NAV = [
   { href: "/studio", label: "Office", icon: "apartment", exact: true },
@@ -18,6 +18,34 @@ const NAV = [
   { href: "/studio/settings", label: "Settings", icon: "settings" },
 ] as const;
 
+/** One button that brings everything up to date: film folders, assets, and the content sheet's calendar. */
+function SyncButton() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    const r = await api<{ sheet: { ok: boolean; error?: string; matched?: number; rows?: number; created?: number; updated?: number }; films?: { sync?: { created: number } }; errors: string[] }>("/api/studio/sync/all", { body: {} });
+    setBusy(false);
+    if (!r.ok) return toast("error", errorText(r));
+    const d = r.data;
+    const sheet = d.sheet.ok ? `sheet: ${d.sheet.matched} of ${d.sheet.rows} rows, ${d.sheet.created} added, ${d.sheet.updated} updated` : `sheet not synced (${d.sheet.error})`;
+    toast(d.sheet.ok && !d.errors.length ? "ok" : "info", `Synced film folders and assets; ${sheet}${d.errors.length ? `; ${d.errors.join("; ")}` : ""}`);
+    window.dispatchEvent(new Event("pe-studio-sync"));
+  };
+  return (
+    <button
+      onClick={run}
+      disabled={busy}
+      data-testid="sync-all"
+      title="Film folders, assets and the content sheet's calendar, all at once"
+      className="flex w-full items-center justify-center gap-2 rounded border-2 border-[var(--pe-orange)] px-3 py-2 text-sm font-bold text-white hover:bg-[var(--pe-orange)] disabled:opacity-60 transition"
+    >
+      <span className={cx("material-symbols-outlined text-[20px]", busy && "animate-spin")}>sync</span>
+      {busy ? "Syncing..." : "Sync everything"}
+    </button>
+  );
+}
+
 export function StudioShell({ studioName, children }: { studioName: string; children: React.ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -25,6 +53,9 @@ export function StudioShell({ studioName, children }: { studioName: string; chil
 
   const links = (
     <nav aria-label="Studio" className="flex flex-col gap-0.5">
+      <div className="mb-2">
+        <SyncButton />
+      </div>
       {NAV.map((n) => (
         <Link
           key={n.href}

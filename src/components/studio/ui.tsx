@@ -64,9 +64,11 @@ export function useLoad<T>(url: string | null) {
     };
     document.addEventListener("visibilitychange", again);
     window.addEventListener("focus", again);
+    window.addEventListener("pe-studio-sync", again); // the Sync button in the shell
     return () => {
       document.removeEventListener("visibilitychange", again);
       window.removeEventListener("focus", again);
+      window.removeEventListener("pe-studio-sync", again);
     };
   }, [reload]);
   return { data, error, loading, reload: useCallback(() => reload(), [reload]), setData };
