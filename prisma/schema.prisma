@@ -156,3 +156,267 @@ model Setting {
   valueJson String   @db.NVarChar(Max)
   updatedAt DateTime @updatedAt @db.DateTime2
 }
+
+// ---------------------------------------------------------------------------
+// Pocket Engineer Studio v2 (docs/pocket-engineer-studio-v2-plan.md).
+// The film folders under PE_OUTPUT_ROOT stay the store for production files;
+// these tables are the index and everything a folder cannot hold.
+// ---------------------------------------------------------------------------
+
+/// One video in production or published. folderName links it to its film folder (kept unique in code: a SQL Server unique index allows only one NULL).
+model Video {
+  id             String              @id @default(uuid()) @db.UniqueIdentifier
+  title          String              @db.NVarChar(200)
+  topic          String              @db.NVarChar(200)
+  category       String              @db.NVarChar(64)
+  pillar         String?             @db.NVarChar(64)
+  slot           String?             @db.NVarChar(16)
+  /// one of the 12 pipeline stages (src/shared/studio/model.ts)
+  stage          String              @default("idea") @db.NVarChar(32)
+  /// true: the stage follows the film folder (the runner); false: moved by hand
+  stageAuto      Boolean             @default(true)
+  /// per-stage mode: auto | manual | not_used
+  stageModesJson String?             @db.NVarChar(Max)
+  /// hook, scenes, prompts, captions, notes typed in the workspace (JSON)
+  workspaceJson  String?             @db.NVarChar(Max)
+  folderName     String?             @db.NVarChar(200)
+  videoPath      String?             @db.NVarChar(400)
+  thumbnailPath  String?             @db.NVarChar(400)
+  targetDate     DateTime?           @db.DateTime2
+  ideaId         String?             @db.UniqueIdentifier
+  createdAt      DateTime            @default(now()) @db.DateTime2
+  updatedAt      DateTime            @updatedAt @db.DateTime2
+  idea           ContentIdea?        @relation(fields: [ideaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  publishing     PublishingRecord[]
+  analytics      AnalyticsSnapshot[]
+  assets         Asset[]
+
+  @@index([stage])
+  @@index([folderName])
+  @@index([targetDate])
+}
+
+model ContentIdea {
+  id             String   @id @default(uuid()) @db.UniqueIdentifier
+  title          String   @db.NVarChar(200)
+  category       String   @db.NVarChar(64)
+  description    String?  @db.NVarChar(2000)
+  fact           String?  @db.NVarChar(1000)
+  hook           String?  @db.NVarChar(400)
+  difficulty     Int      @default(3)
+  interest       Int      @default(3)
+  priority       String   @default("medium") @db.NVarChar(16)
+  status         String   @default("new") @db.NVarChar(16)
+  favorite       Boolean  @default(false)
+  /// [{ label, url }]
+  referencesJson String?  @db.NVarChar(Max)
+  source         String   @default("manual") @db.NVarChar(32)
+  createdAt      DateTime @default(now()) @db.DateTime2
+  updatedAt      DateTime @updatedAt @db.DateTime2
+  videos         Video[]
+
+  @@index([status])
+  @@index([category])
+}
+
+model Prompt {
+  id          String          @id @default(uuid()) @db.UniqueIdentifier
+  name        String          @db.NVarChar(200)
+  category    String          @db.NVarChar(64)
+  description String?         @db.NVarChar(1000)
+  tagsJson    String?         @db.NVarChar(2000)
+  createdAt   DateTime        @default(now()) @db.DateTime2
+  updatedAt   DateTime        @updatedAt @db.DateTime2
+  versions    PromptVersion[]
+
+  @@index([category])
+}
+
+model PromptVersion {
+  id        String   @id @default(uuid()) @db.UniqueIdentifier
+  promptId  String   @db.UniqueIdentifier
+  version   Int
+  content   String   @db.NVarChar(Max)
+  note      String?  @db.NVarChar(400)
+  createdAt DateTime @default(now()) @db.DateTime2
+  prompt    Prompt   @relation(fields: [promptId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([promptId, version])
+}
+
+/// A file the studio knows about. stored = true only when the file really is in a film folder (not just a recorded path).
+model Asset {
+  id        String   @id @default(uuid()) @db.UniqueIdentifier
+  kind      String   @db.NVarChar(32)
+  fileName  String   @db.NVarChar(260)
+  path      String   @db.NVarChar(600)
+  sizeBytes BigInt?
+  stored    Boolean  @default(false)
+  note      String?  @db.NVarChar(1000)
+  videoId   String?  @db.UniqueIdentifier
+  createdAt DateTime @default(now()) @db.DateTime2
+  updatedAt DateTime @updatedAt @db.DateTime2
+  video     Video?   @relation(fields: [videoId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([kind])
+  @@index([videoId])
+}
+
+model Platform {
+  id         String              @id @default(uuid()) @db.UniqueIdentifier
+  key        String              @unique @db.NVarChar(32)
+  name       String              @db.NVarChar(64)
+  /// active | planned | off
+  status     String              @default("active") @db.NVarChar(16)
+  handle     String?             @db.NVarChar(200)
+  url        String?             @db.NVarChar(400)
+  sortOrder  Int                 @default(0)
+  createdAt  DateTime            @default(now()) @db.DateTime2
+  updatedAt  DateTime            @updatedAt @db.DateTime2
+  publishing PublishingRecord[]
+  analytics  AnalyticsSnapshot[]
+  followers  FollowerCount[]
+  revenue    RevenueEntry[]
+}
+
+model PublishingRecord {
+  id            String    @id @default(uuid()) @db.UniqueIdentifier
+  videoId       String    @db.UniqueIdentifier
+  platformId    String    @db.UniqueIdentifier
+  caption       String?   @db.NVarChar(Max)
+  hashtags      String?   @db.NVarChar(1000)
+  coverPath     String?   @db.NVarChar(600)
+  scheduledAt   DateTime? @db.DateTime2
+  /// draft | ready | scheduled | published | failed
+  status        String    @default("draft") @db.NVarChar(16)
+  publishedUrl  String?   @db.NVarChar(600)
+  publishedAt   DateTime? @db.DateTime2
+  checklistJson String?   @db.NVarChar(2000)
+  note          String?   @db.NVarChar(1000)
+  createdAt     DateTime  @default(now()) @db.DateTime2
+  updatedAt     DateTime  @updatedAt @db.DateTime2
+  video         Video     @relation(fields: [videoId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  platform      Platform  @relation(fields: [platformId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([videoId, platformId])
+  @@index([scheduledAt])
+  @@index([status])
+}
+
+model PublishingSlot {
+  id        String   @id @default(uuid()) @db.UniqueIdentifier
+  /// HH:mm in the studio timezone (Asia/Manila by default)
+  time      String   @db.NVarChar(5)
+  /// 7 characters, Monday first: 1111111 = every day
+  weekdays  String   @default("1111111") @db.NVarChar(7)
+  label     String?  @db.NVarChar(64)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.DateTime2
+  updatedAt DateTime @updatedAt @db.DateTime2
+}
+
+/// Numbers for one video (or the whole account when videoId is empty) on one platform on one reporting date. source: manual | imported.
+model AnalyticsSnapshot {
+  id              String   @id @default(uuid()) @db.UniqueIdentifier
+  videoId         String?  @db.UniqueIdentifier
+  platformId      String   @db.UniqueIdentifier
+  reportDate      DateTime @db.Date
+  views           Int?
+  likes           Int?
+  comments        Int?
+  shares          Int?
+  reach           Int?
+  followersGained Int?
+  avgWatchSec     Float?
+  retentionPct    Float?
+  source          String   @default("manual") @db.NVarChar(16)
+  importBatch     String?  @db.NVarChar(64)
+  createdAt       DateTime @default(now()) @db.DateTime2
+  updatedAt       DateTime @updatedAt @db.DateTime2
+  video           Video?   @relation(fields: [videoId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  platform        Platform @relation(fields: [platformId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([videoId, platformId, reportDate])
+  @@index([reportDate])
+}
+
+model FollowerCount {
+  id         String   @id @default(uuid()) @db.UniqueIdentifier
+  platformId String   @db.UniqueIdentifier
+  date       DateTime @db.Date
+  followers  Int
+  source     String   @default("manual") @db.NVarChar(16)
+  createdAt  DateTime @default(now()) @db.DateTime2
+  platform   Platform @relation(fields: [platformId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([platformId, date])
+}
+
+model Sponsorship {
+  id           String         @id @default(uuid()) @db.UniqueIdentifier
+  brand        String         @db.NVarChar(200)
+  /// lead | negotiating | signed | delivered | paid | lost
+  status       String         @default("lead") @db.NVarChar(16)
+  value        Decimal?       @db.Decimal(18, 2)
+  currency     String         @default("PHP") @db.NVarChar(3)
+  startDate    DateTime?      @db.Date
+  endDate      DateTime?      @db.Date
+  deliverables String?        @db.NVarChar(2000)
+  contact      String?        @db.NVarChar(400)
+  createdAt    DateTime       @default(now()) @db.DateTime2
+  updatedAt    DateTime       @updatedAt @db.DateTime2
+  revenue      RevenueEntry[]
+}
+
+model RevenueEntry {
+  id            String       @id @default(uuid()) @db.UniqueIdentifier
+  date          DateTime     @db.Date
+  category      String       @db.NVarChar(32)
+  amount        Decimal      @db.Decimal(18, 2)
+  currency      String       @default("PHP") @db.NVarChar(3)
+  note          String?      @db.NVarChar(1000)
+  platformId    String?      @db.UniqueIdentifier
+  sponsorshipId String?      @db.UniqueIdentifier
+  createdAt     DateTime     @default(now()) @db.DateTime2
+  updatedAt     DateTime     @updatedAt @db.DateTime2
+  platform      Platform?    @relation(fields: [platformId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sponsorship   Sponsorship? @relation(fields: [sponsorshipId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([date])
+}
+
+model Expense {
+  id        String   @id @default(uuid()) @db.UniqueIdentifier
+  date      DateTime @db.Date
+  category  String   @db.NVarChar(32)
+  amount    Decimal  @db.Decimal(18, 2)
+  currency  String   @default("PHP") @db.NVarChar(3)
+  note      String?  @db.NVarChar(1000)
+  createdAt DateTime @default(now()) @db.DateTime2
+  updatedAt DateTime @updatedAt @db.DateTime2
+
+  @@index([date])
+}
+
+model AffiliateLink {
+  id          String   @id @default(uuid()) @db.UniqueIdentifier
+  name        String   @db.NVarChar(200)
+  url         String   @db.NVarChar(600)
+  program     String?  @db.NVarChar(200)
+  clicks      Int      @default(0)
+  conversions Int      @default(0)
+  note        String?  @db.NVarChar(1000)
+  createdAt   DateTime @default(now()) @db.DateTime2
+  updatedAt   DateTime @updatedAt @db.DateTime2
+}
+
+model ActivityEvent {
+  id      Int      @id @default(autoincrement())
+  at      DateTime @default(now()) @db.DateTime2
+  kind    String   @db.NVarChar(32)
+  message String   @db.NVarChar(1000)
+  videoId String?  @db.UniqueIdentifier
+  ideaId  String?  @db.UniqueIdentifier
+
+  @@index([at])
+}

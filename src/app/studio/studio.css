@@ -1,0 +1,48 @@
+/* Pocket Engineer Studio v2: design tokens and the few pixel touches the app shares.
+   Readable type for data (Space Grotesk), the mono face for labels; pixel art only in the office and small details. */
+.pe-studio {
+  --pe-orange: #ff5a1f;
+  --pe-blue: #168bff;
+  --pe-navy: #101827;
+  --pe-navy-2: #162033;
+  --pe-navy-3: #1d2a40;
+  --pe-line: #2a3850;
+  --pe-slate: #64748b;
+  --pe-muted: #94a3b8;
+  --pe-white: #f8fafc;
+  --pe-green: #22c55e;
+  --pe-red: #f87171;
+  --pe-amber: #fbbf24;
+  background: var(--pe-navy);
+  color: var(--pe-white);
+  min-height: 100vh;
+}
+
+/* a panel with a stepped (pixel) corner */
+.pe-panel {
+  background: var(--pe-navy-2);
+  border: 2px solid var(--pe-line);
+  border-radius: 4px;
+  box-shadow: 4px 4px 0 0 rgba(0, 0, 0, 0.35);
+}
+
+.pe-focus:focus-visible,
+.pe-studio a:focus-visible,
+.pe-studio button:focus-visible,
+.pe-studio input:focus-visible,
+.pe-studio select:focus-visible,
+.pe-studio textarea:focus-visible {
+  outline: 2px solid var(--pe-blue);
+  outline-offset: 2px;
+}
+
+.pe-pixel {
+  image-rendering: pixelated;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pe-studio * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
