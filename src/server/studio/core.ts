@@ -102,7 +102,12 @@ export interface SyncReport {
   created: number;
   updated: number;
   films: number;
+  /** folders that could not be imported (the rest still were), with why */
+  failed?: { folder: string; error: string }[];
 }
+
+/** Text from a film's post.json must fit the column it is stored in (a long note in "slot" once broke the whole import). */
+const clip = (v: string | null | undefined, n: number): string | null => (v == null ? null : String(v).trim().slice(0, n) || null);
 
 /**
  * Make sure every film folder has a Video row, and move auto-tracked videos forward to where their folder is.
@@ -115,7 +120,10 @@ export async function syncFilms(db: PrismaClient = prisma, root = filmsRoot()): 
   const byFolder = new Map(rows.map((r) => [r.folderName!, r]));
   let created = 0;
   let updated = 0;
+  const failed: { folder: string; error: string }[] = [];
   for (const f of films) {
+    // one folder with odd data must not take the studio down: skip it and report it
+    try {
     const dir = path.join(root, f.name);
     const post = readJson<PostLike>(path.join(dir, "post.json")) ?? {};
     const stage = stageFromFilm(f);
@@ -126,11 +134,11 @@ export async function syncFilms(db: PrismaClient = prisma, root = filmsRoot()): 
       const pillarCat = post.pillar ? Object.entries(PILLAR_TO_CATEGORY).find(([k]) => post.pillar!.toLowerCase().includes(k.toLowerCase()))?.[1] : undefined;
       await db.video.create({
         data: {
-          title: post.title || f.title,
-          topic: post.topic || f.title,
+          title: clip(post.title || f.title, 200) ?? f.title.slice(0, 200),
+          topic: clip(post.topic || f.title, 200) ?? f.title.slice(0, 200),
           category: pillarCat ?? "Household machines",
-          pillar: post.pillar ?? null,
-          slot: post.slot ?? null,
+          pillar: clip(post.pillar, 64),
+          slot: clip(post.slot, 16),
           stage,
           stageAuto: true,
           stageModesJson: JSON.stringify(CODE_FILM_MODES),
@@ -151,8 +159,11 @@ export async function syncFilms(db: PrismaClient = prisma, root = filmsRoot()): 
       await db.video.update({ where: { id: row.id }, data });
       updated++;
     }
+    } catch (err) {
+      failed.push({ folder: f.name, error: err instanceof Error ? (err.message.trim().split("\n").pop() ?? "failed") : "failed" });
+    }
   }
-  return { created, updated, films: films.length };
+  return { created, updated, films: films.length, ...(failed.length ? { failed } : {}) };
 }
 
 /** The playbook backlog as ideas, once (matched by title). Topics the playbook marks done are imported as produced. */
