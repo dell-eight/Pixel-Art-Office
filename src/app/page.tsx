@@ -17,6 +17,7 @@ import { KeyboardShortcutsModal } from "@/components/ui/KeyboardShortcutsModal";
 import { ToastContainer, type ToastItem } from "@/components/ui/ToastContainer";
 import { BudgetCostsView } from "@/components/views/BudgetCostsView";
 import { PeStudioView } from "@/components/views/PeStudioView";
+import { REEL_OFFICE_TABS, SHOW_REEL_OFFICE } from "@/shared/peStudio";
 import {
   OfficeFloorView,
   type CourierState,
@@ -257,7 +258,7 @@ function parseStageJson<T>(job: RawJobRecord | null | undefined, stage: string):
 }
 
 export default function AppStudio() {
-  const [activeTab, setActiveTab] = useState<TabId>("office-floor");
+  const [activeTab, setActiveTab] = useState<TabId>(SHOW_REEL_OFFICE ? "office-floor" : "pe-studio");
   const [isPaused, setIsPaused] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [isNewReelOpen, setIsNewReelOpen] = useState(false);
@@ -271,7 +272,8 @@ export default function AppStudio() {
       const urlJobId = params.get("jobId");
       if (urlJobId) setSelectedJobId(urlJobId);
       const urlTab = params.get("tab") as TabId | null;
-      if (urlTab) setActiveTab(urlTab);
+      // a link to a hidden Reel Office tab opens the studio instead
+      if (urlTab) setActiveTab(!SHOW_REEL_OFFICE && (REEL_OFFICE_TABS as readonly string[]).includes(urlTab) ? "pe-studio" : urlTab);
       const urlRole = params.get("role") as Role | null;
       if (urlRole) setSelectedEmployee(urlRole);
     }
@@ -1059,6 +1061,7 @@ export default function AppStudio() {
         "8": "socialManager",
       };
       if (deskMap[e.key]) {
+        if (!SHOW_REEL_OFFICE) return; // the desks 1-8 are the Reel Office's
         e.preventDefault();
         setSelectedEmployee(deskMap[e.key]);
         setActiveTab("office-floor");
@@ -1209,6 +1212,7 @@ export default function AppStudio() {
         onResetDemo={confirmResetDemo}
         isResetting={isResetting}
         onOpenShortcuts={() => setIsShortcutsOpen(true)}
+        showReelControls={SHOW_REEL_OFFICE}
       />
 
       <Sidebar
@@ -1338,7 +1342,7 @@ export default function AppStudio() {
         )}
       </main>
 
-      <CommandConsole
+      {SHOW_REEL_OFFICE && <CommandConsole
         events={events}
         onSubmitBrief={(topic) =>
           handleCreateReel({
@@ -1347,7 +1351,7 @@ export default function AppStudio() {
             platforms: ["tiktok", "instagram", "youtube", "facebook"],
           })
         }
-      />
+      />}
 
       <NewReelModal
         isOpen={isNewReelOpen}

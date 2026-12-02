@@ -19,6 +19,8 @@ export interface HeaderProps {
   onResetDemo?: () => void;
   isResetting?: boolean;
   onOpenShortcuts?: () => void;
+  /** the queue count, active stage, reset and pause belong to the Reel Office; false while it is hidden */
+  showReelControls?: boolean;
 }
 
 export function Header({
@@ -34,6 +36,7 @@ export function Header({
   episodeLabel,
   isMockMode = false,
   onResetDemo,
+  showReelControls = true,
   isResetting = false,
   onOpenShortcuts,
 }: HeaderProps) {
@@ -83,14 +86,14 @@ export function Header({
           </div>
 
           {/* Queue Count */}
-          <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 bg-surface-container-low border border-[#272a3b] rounded">
+          {showReelControls && <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 bg-surface-container-low border border-[#272a3b] rounded">
             <span className="font-mono text-label-sm text-tertiary">
               Queue: {inFlightCount} in flight{queuedCount > 0 ? `, ${queuedCount} queued` : ""}
             </span>
-          </div>
+          </div>}
 
           {/* Active Stage Indicator */}
-          {activeStage && (
+          {showReelControls && activeStage && (
             <div className="hidden 2xl:flex items-center gap-1.5 px-2.5 py-1 bg-surface-container-high border border-primary/30 rounded">
               <span className="w-1.5 h-1.5 rounded-full bg-primary animate-diode" />
               <span className="font-mono text-label-sm text-primary font-bold uppercase">
@@ -173,7 +176,7 @@ export function Header({
           )}
 
           {/* Reset Demo Button (MOCK_MODE only) */}
-          {isMockMode && onResetDemo && (
+          {showReelControls && isMockMode && onResetDemo && (
             <button
               type="button"
               onClick={onResetDemo}
@@ -187,7 +190,7 @@ export function Header({
           )}
 
           {/* Pause / Resume Pipeline Toggle */}
-          <button
+          {showReelControls && <button
             type="button"
             onClick={onTogglePause}
             className={`px-3 py-1 font-mono text-label-sm rounded border flex items-center gap-1.5 select-none transition-all active:translate-y-[1px] ${
@@ -200,7 +203,7 @@ export function Header({
               {isPaused ? "play_arrow" : "pause"}
             </span>
             <span className="font-bold">{isPaused ? "RESUME" : "PAUSE"}</span>
-          </button>
+          </button>}
         </div>
       </div>
     </header>

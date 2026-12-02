@@ -5,10 +5,20 @@
 
 export type WorldId = "reel-office" | "pe-studio";
 
-export const WORLDS: readonly { id: WorldId; label: string; icon: string }[] = [
+/**
+ * The Reel Office (the older Gemini + Vidu + CapCut line) is hidden for now: its code, data and API stay as they are, it is just
+ * not reachable from the interface. Set this to true to bring back the world switcher and its tabs.
+ */
+export const SHOW_REEL_OFFICE = false;
+
+/** Tabs that belong to the Reel Office. While it is hidden, nothing should open them. */
+export const REEL_OFFICE_TABS = ["office-floor", "pipeline-kanban", "templates", "content-calendar", "staff-roster"] as const;
+
+const ALL_WORLDS: readonly { id: WorldId; label: string; icon: string }[] = [
   { id: "reel-office", label: "Reel Office", icon: "apartment" },
   { id: "pe-studio", label: "PE Studio", icon: "movie_filter" },
 ];
+export const WORLDS = ALL_WORLDS.filter((w) => SHOW_REEL_OFFICE || w.id !== "reel-office");
 
 /** What a desk is run by (Phase 1 only draws them; later phases run them). */
 export type StudioDeskKind = "ai" | "script" | "human";

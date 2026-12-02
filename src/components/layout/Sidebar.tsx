@@ -2,7 +2,7 @@
 
 import React from "react";
 import { SegmentedBar } from "@/components/ui/SegmentedBar";
-import { WORLDS, type WorldId } from "@/shared/peStudio";
+import { SHOW_REEL_OFFICE, WORLDS, type WorldId } from "@/shared/peStudio";
 
 export type TabId = "pe-studio" | "office-floor" | "pipeline-kanban" | "templates" | "content-calendar" | "staff-roster" | "budget-costs" | "settings";
 
@@ -21,7 +21,7 @@ export function Sidebar({
   budgetCapPhp,
   isMockMode = true,
 }: SidebarProps) {
-  const world: WorldId = activeTab === "pe-studio" ? "pe-studio" : "reel-office";
+  const world: WorldId = !SHOW_REEL_OFFICE || activeTab === "pe-studio" ? "pe-studio" : "reel-office";
   const selectWorld = (w: WorldId) => {
     if (w === world) return;
     onSelectTab(w === "pe-studio" ? "pe-studio" : "office-floor");
@@ -42,8 +42,8 @@ export function Sidebar({
 
   return (
     <aside className="fixed left-0 top-14 bottom-12 w-60 bg-[#0b0d19] z-40 flex flex-col py-3 border-r border-[#272a3b]">
-      {/* World switcher */}
-      <div className="px-2 mb-3" role="group" aria-label="World">
+      {/* World switcher: only while more than one world is shown */}
+      {WORLDS.length > 1 && <div className="px-2 mb-3" role="group" aria-label="World">
         <div className="grid grid-cols-2 gap-1 p-1 bg-surface-container-low border border-[#272a3b] rounded">
           {WORLDS.map((w) => (
             <button
@@ -60,7 +60,7 @@ export function Sidebar({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Channels Label */}
       <div className="px-4 mb-2">
