@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import React, { useMemo, useState } from "react";
-import { Button, Chip, ErrorBox, Loading, PageHeader, Panel, Select, useLoad } from "@/components/studio/ui";
+import { api, Button, Chip, errorText, ErrorBox, Loading, PageHeader, Panel, Select, useLoad, useToast } from "@/components/studio/ui";
 import { addDays, dayStart, monthSpan, partsIn, weekStart, zonedTime } from "@/shared/studio/time";
 
 interface Rec {
@@ -37,7 +37,19 @@ export default function CalendarPage() {
   const recs = useLoad<{ items: Rec[] }>("/api/studio/publishing?take=1000");
   const vids = useLoad<{ items: VideoRow[] }>("/api/studio/videos?take=1000");
   const slots = useLoad<{ items: Slot[] }>("/api/studio/slots");
+  const toast = useToast();
+  const [syncing, setSyncing] = useState(false);
   const [view, setView] = useState<View>("week");
+  // the content sheet is where the posting plan is kept: pull it in, then refresh what this page shows
+  const syncSheet = async () => {
+    setSyncing(true);
+    const r = await api<{ matched: number; rows: number; created: number; updated: number; unmatched: string[] }>("/api/studio/sync/sheet", { body: {} });
+    setSyncing(false);
+    if (!r.ok) return toast("error", errorText(r));
+    toast("ok", `Sheet synced: ${r.data.matched} of ${r.data.rows} rows, ${r.data.created} posts added, ${r.data.updated} updated${r.data.unmatched.length ? `; no video for: ${r.data.unmatched.slice(0, 3).join(", ")}` : ""}`);
+    void recs.reload();
+    void vids.reload();
+  };
   const [platform, setPlatform] = useState("");
   const [cursor, setCursor] = useState(() => new Date());
 
@@ -183,11 +195,16 @@ export default function CalendarPage() {
         icon="calendar_month"
         sub={`Times in ${tz}. Slots come from Settings; scheduling a post puts it in the next free slot.`}
         actions={
-          <Link href="/studio/publishing">
-            <Button variant="secondary" icon="send">
-              Publishing
+          <div className="flex gap-2">
+            <Button variant="secondary" icon="sync" onClick={syncSheet} disabled={syncing}>
+              {syncing ? "Syncing..." : "Sync from sheet"}
             </Button>
-          </Link>
+            <Link href="/studio/publishing">
+              <Button variant="secondary" icon="send">
+                Publishing
+              </Button>
+            </Link>
+          </div>
         }
       />
       <Panel className="mb-3">

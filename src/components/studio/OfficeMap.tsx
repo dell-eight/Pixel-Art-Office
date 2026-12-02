@@ -2,36 +2,98 @@
 
 import Link from "next/link";
 import React, { useEffect, useRef, useState } from "react";
-import { drawOffice, H, ROOM_H, ROOM_W, roomOrigin, W } from "@/components/studio/officeArt";
+import { CELL_H, CELL_W, cellOrigin, createSim, drawOffice, H, stepSim, think, visit, W, type Dept, type Sim } from "@/components/studio/officeArt";
+import { RUN_STAGE_INFO, type StudioRunEvent } from "@/shared/peStudio";
 import { DEPT_INFO, DEPTS, type DeptId } from "@/shared/studio/model";
 
 /**
  * The pixel office: nine departments in a 3x3 floor plan. It is the studio's front door: every desk is a real link to its
  * module (as an HTML link laid over the picture, so keyboards and screen readers get them too), and the badges show real
  * counts. The picture is drawn on one small canvas and scaled with crisp pixels.
+ *
+ * The people walk and talk: they wander to the coffee machine and to each other's desks with short ambient lines, and real
+ * studio events (a stage starting or finishing, a film done, from /api/pe-studio/events) send them to the right desk with the
+ * real words. Reduced motion: a still picture, no walking.
  */
+
+// which desk does each film stage's work
+const STAGE_DESK: Record<string, Dept> = { voice: "script", draw: "animation", sound: "editing", render: "editing", qc: "analytics", thumb: "thumbnail" };
 
 // the picture is drawn by officeArt.ts (Lemo, 16-bit Pixel RPG style); see assets/office-art/TREATMENT.md
 const room = (i: number) => {
-  const [x, y] = roomOrigin(i);
-  return { left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%`, width: `${(ROOM_W / W) * 100}%`, height: `${(ROOM_H / H) * 100}%` };
+  const [x, y] = cellOrigin(i);
+  return { left: `${((x - 2) / W) * 100}%`, top: `${((y - 7) / H) * 100}%`, width: `${((CELL_W + 2) / W) * 100}%`, height: `${((CELL_H + 8) / H) * 100}%` };
 };
 
 export function OfficeMap({ counts, reduceMotion = false }: { counts: Partial<Record<DeptId, number>>; reduceMotion?: boolean }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
-  const [frame, setFrame] = useState(0);
   const [hover, setHover] = useState<DeptId | null>(null);
-
-  useEffect(() => {
-    if (reduceMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => setFrame((f) => (f + 1) % 4), 500);
-    return () => clearInterval(t);
-  }, [reduceMotion]);
+  const simRef = useRef<Sim | null>(null);
+  const live = useRef({ counts, hover });
+  live.current = { counts, hover };
 
   useEffect(() => {
     const ctx = ref.current?.getContext("2d");
-    if (ctx) drawOffice(ctx, frame, { counts, hover });
-  }, [frame, counts, hover]);
+    if (!ctx) return;
+    const still = reduceMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (still) {
+      drawOffice(ctx, 0, { counts, hover });
+      return;
+    }
+    const sim = createSim(true);
+    simRef.current = sim;
+    let last = performance.now();
+    const tick = () => {
+      const now = performance.now();
+      stepSim(sim, Math.min(0.1, (now - last) / 1000));
+      last = now;
+      drawOffice(ctx, Math.floor(sim.t * 2), { counts: live.current.counts, hover: live.current.hover, sim });
+    };
+    tick();
+    const timer = setInterval(tick, 66);
+
+    // real studio events
+    let lastEnded: { desk: Dept; label: string } | null = null;
+    const es = new EventSource("/api/pe-studio/events");
+    es.onmessage = (m) => {
+      let msg: { kind: string; event?: StudioRunEvent };
+      try {
+        msg = JSON.parse(m.data);
+      } catch {
+        return;
+      }
+      const e = msg.event;
+      if (!e) return;
+      const desk = e.stage ? STAGE_DESK[e.stage] : undefined;
+      const label = e.stage ? RUN_STAGE_INFO[e.stage].label : "";
+      if (e.type === "run:start") {
+        visit(sim, "director", "script", "NEW FILM", "ON IT");
+      } else if (e.type === "stage:start" && desk) {
+        if (lastEnded && lastEnded.desk !== desk) visit(sim, lastEnded.desk, desk, `${lastEnded.label} DONE`, "ON IT");
+        lastEnded = null;
+        think(sim, desk, label);
+      } else if (e.type === "stage:end" && desk) {
+        think(sim, desk, null);
+        if (e.status === "done") lastEnded = { desk, label };
+      } else if (e.type === "run:end") {
+        for (const d of Object.values(STAGE_DESK)) think(sim, d, null);
+        if (lastEnded) visit(sim, lastEnded.desk, "director", "FILM DONE", "NICE");
+        lastEnded = null;
+      }
+    };
+    return () => {
+      clearInterval(timer);
+      es.close();
+      simRef.current = null;
+    };
+  }, [reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the still picture follows counts and hover
+  useEffect(() => {
+    if (simRef.current) return;
+    const ctx = ref.current?.getContext("2d");
+    if (ctx) drawOffice(ctx, 0, { counts, hover });
+  }, [counts, hover]);
 
   return (
     <div className="relative w-full select-none" style={{ aspectRatio: `${W} / ${H}` }}>

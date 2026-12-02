@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { isFullyPosted } from "@/shared/studio/posting";
 import { api, Button, Chip, Dialog, Empty, errorText, ErrorBox, Field, fmtDate, Input, Loading, PageHeader, Panel, Select, useConfirm, useLoad, useToast } from "@/components/studio/ui";
 import { ASSET_KINDS } from "@/shared/studio/model";
 
@@ -20,6 +21,7 @@ interface VideoRow {
   id: string;
   title: string;
   folderName: string | null;
+  publishing?: { status: string; platform: { key: string; name: string } }[];
 }
 
 const size = (n: number | null) => (n === null ? "–" : n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
@@ -41,6 +43,12 @@ export default function AssetsPage() {
   const [form, setForm] = useState({ kind: "other", videoId: "", note: "", fileName: "", path: "" });
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+
+  // the film folders' files are recorded as soon as the page opens, so the library matches the videos and the calendar
+  useEffect(() => {
+    void api("/api/studio/assets/scan", { body: {} }).then((r) => r.ok && void reload());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const scan = async () => {
     setScanning(true);
@@ -88,7 +96,11 @@ export default function AssetsPage() {
     void reload();
   };
 
-  const videoOptions = [{ value: "", label: "No video" }, ...(vids.data?.items ?? []).map((v) => ({ value: v.id, label: v.title }))];
+  // a video posted on three platforms is done: it leaves the lists (the one being looked at stays)
+  const videoOptions = [
+    { value: "", label: "No video" },
+    ...(vids.data?.items ?? []).filter((v) => v.id === videoId || v.id === form.videoId || !isFullyPosted(v.publishing)).map((v) => ({ value: v.id, label: v.title })),
+  ];
 
   return (
     <>

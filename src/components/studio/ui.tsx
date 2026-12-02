@@ -42,10 +42,10 @@ export function useLoad<T>(url: string | null) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!!url);
   const seq = useRef(0);
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (silent = false) => {
     if (!url) return;
     const n = ++seq.current;
-    setLoading(true);
+    if (!silent) setLoading(true);
     const r = await api<T>(url);
     if (n !== seq.current) return;
     if (r.ok) {
@@ -57,7 +57,19 @@ export function useLoad<T>(url: string | null) {
   useEffect(() => {
     void reload();
   }, [reload]);
-  return { data, error, loading, reload, setData };
+  // the studio's pages share one database: refresh quietly when the tab comes back into view
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === "visible") void reload(true);
+    };
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("focus", again);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("focus", again);
+    };
+  }, [reload]);
+  return { data, error, loading, reload: useCallback(() => reload(), [reload]), setData };
 }
 
 // ---------------------------------------------------------------- toasts

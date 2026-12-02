@@ -232,7 +232,7 @@ export async function saveUpload(file: { name: string; size: number; bytes: () =
 const hashtagsOf = (s: string) => (s.match(/#[\p{L}\p{N}_]+/gu) ?? []).join(" ");
 
 /** Draft records for every active platform of a video, with the caption, hashtags and cover from its film folder. */
-export async function preparePublishing(videoId: string, db: PrismaClient = prisma) {
+export async function preparePublishing(videoId: string, db: PrismaClient = prisma, platformId?: string) {
   const v = await db.video.findUnique({ where: { id: videoId } });
   if (!v) throw new ModuleError("Video not found", 404);
   const post = v.folderName ? (readJson<{ caption?: string; hashtags?: string }>(path.join(filmsRoot(), v.folderName, "post.json")) ?? {}) : {};
@@ -244,7 +244,9 @@ export async function preparePublishing(videoId: string, db: PrismaClient = pris
   }
   const caption = ws.captions || post.caption || "";
   const hashtags = ws.hashtags || post.hashtags || hashtagsOf(caption);
-  const platforms = await db.platform.findMany({ where: { status: "active" } });
+  // a named platform is prepared even when it is only planned (so a post on YouTube can be recorded); otherwise every active one
+  const platforms = await db.platform.findMany({ where: platformId ? { id: platformId } : { status: "active" } });
+  if (platformId && !platforms.length) throw new ModuleError("Platform not found", 404);
   let created = 0;
   for (const p of platforms) {
     const exists = await db.publishingRecord.findUnique({ where: { videoId_platformId: { videoId, platformId: p.id } } });
@@ -455,3 +457,101 @@ export async function filmFor(videoId: string, db: PrismaClient = prisma) {
 }
 
 export const PLATFORM_KEY_LIST = PLATFORM_KEYS;
+
+// ---------------------------------------------------------------- content sheet -> studio
+
+/** One row of the "Content Schedule" sheet (from row 8), as the Apps Script `rows` action returns it. */
+export interface SheetRow {
+  date?: string; // 2026-12-02
+  slot?: string; // 9:00 AM
+  file?: string;
+  topic?: string;
+  hook?: string;
+  tiktokCaption?: string;
+  igCaption?: string;
+  fbCaption?: string;
+  facebook?: string; // Posted | Scheduled | Ready | ...
+  instagram?: string;
+  tiktok?: string;
+  notes?: string;
+  localPath?: string;
+}
+
+/** "9:00 AM" / "2:00 PM" / "19:00" -> [hour, minute] */
+export function parseSlot(slot: string | undefined): [number, number] {
+  const m = /^\s*(\d{1,2}):(\d{2})\s*(AM|PM)?\s*$/i.exec(slot ?? "");
+  if (!m) return [9, 0];
+  let h = Number(m[1]) % 24;
+  const pm = m[3]?.toUpperCase();
+  if (pm === "PM" && h < 12) h += 12;
+  if (pm === "AM" && h === 12) h = 0;
+  return [h, Number(m[2])];
+}
+
+const SHEET_STATUS: Record<string, "published" | "scheduled" | "ready"> = { posted: "published", published: "published", scheduled: "scheduled", ready: "ready", "ready to post": "ready" };
+
+/**
+ * Bring the content sheet's calendar into the studio: each row is matched to a video by its film folder (from the local path),
+ * and its Facebook / Instagram / TikTok status becomes that video's post on the platform (Posted -> published on the row's date
+ * and slot, Scheduled -> scheduled for it, Ready -> ready). A post you already recorded in the studio as published (with its link)
+ * is never changed, and safe to repeat. Nothing is posted anywhere.
+ */
+export async function importSheetRows(rows: SheetRow[], db: PrismaClient = prisma) {
+  const tz = (await getSettings(db)).timezone;
+  const platforms = new Map((await db.platform.findMany()).map((p) => [p.key, p]));
+  const videos = await db.video.findMany({ where: { folderName: { not: null } }, select: { id: true, folderName: true, title: true, stage: true, targetDate: true, thumbnailPath: true } });
+  const byFolder = new Map(videos.map((v) => [v.folderName!.toLowerCase(), v]));
+  const out = { rows: rows.length, matched: 0, created: 0, updated: 0, kept: 0, unmatched: [] as string[] };
+
+  for (const r of rows) {
+    const folder = (r.localPath ?? "").split(/[\\/]/).filter(Boolean).slice(-2, -1)[0];
+    const v = (folder && byFolder.get(folder.toLowerCase())) || undefined;
+    if (!v) {
+      out.unmatched.push(r.topic || r.file || "(row without a topic)");
+      continue;
+    }
+    out.matched++;
+    const [y, m, d] = (r.date ?? "").split("-").map(Number);
+    const [h, mi] = parseSlot(r.slot);
+    const at = y && m && d ? zonedTime(y, m, d, h, mi, tz) : null;
+    const post = readJson<{ caption?: string; hashtags?: string }>(path.join(filmsRoot(), v.folderName!, "post.json")) ?? {};
+    let anyPublished = false;
+
+    for (const [key, status, caption] of [
+      ["facebook", r.facebook, r.fbCaption],
+      ["instagram", r.instagram, r.igCaption],
+      ["tiktok", r.tiktok, r.tiktokCaption],
+    ] as const) {
+      const state = SHEET_STATUS[(status ?? "").trim().toLowerCase()];
+      const platform = platforms.get(key);
+      if (!state || !platform) continue;
+      const text = caption || post.caption || "";
+      const data = {
+        status: state,
+        caption: text,
+        hashtags: hashtagsOf(text) || post.hashtags || null,
+        scheduledAt: at,
+        publishedAt: state === "published" ? at : null,
+        coverPath: v.thumbnailPath,
+        note: "From the content sheet",
+      };
+      const cur = await db.publishingRecord.findUnique({ where: { videoId_platformId: { videoId: v.id, platformId: platform.id } } });
+      if (!cur) {
+        await db.publishingRecord.create({ data: { videoId: v.id, platformId: platform.id, checklistJson: "{}", ...data } });
+        out.created++;
+      } else if (cur.status === "published" && cur.publishedUrl) {
+        out.kept++; // recorded here with its link: the studio's record wins
+      } else {
+        await db.publishingRecord.update({ where: { id: cur.id }, data: { ...data, caption: cur.caption || data.caption, hashtags: cur.hashtags || data.hashtags } });
+        out.updated++;
+      }
+      if (state === "published") anyPublished = true;
+    }
+    const patch: { stage?: string; targetDate?: Date } = {};
+    if (anyPublished && v.stage !== "published") patch.stage = "published";
+    if (at && !v.targetDate) patch.targetDate = at;
+    if (Object.keys(patch).length) await db.video.update({ where: { id: v.id }, data: patch });
+  }
+  await logActivity("sync.sheet", `Content sheet synced: ${out.matched} of ${out.rows} rows matched, ${out.created} posts added, ${out.updated} updated`, {}, db);
+  return out;
+}

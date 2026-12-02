@@ -50,7 +50,7 @@ export const realThumbTools: ThumbTools = {
   async probe(dir, times, outDir) {
     fs.rmSync(outDir, { recursive: true, force: true });
     const r = await run(process.execPath, [THUMB_SCRIPT, dir, "--probe", outDir, ...times.map((t) => t.toFixed(2))], { cwd: dir, env: env(), timeoutMs: 180_000 });
-    const files = times.map((t) => path.join(outDir, `t${t.toFixed(2)}.png`)).filter((f) => fs.existsSync(f));
+    const files = times.map((t) => path.join(outDir, `t${Number(t.toFixed(2))}.png`)).filter((f) => fs.existsSync(f));
     if (r.code !== 0 || files.length !== times.length) throw new Error(`Could not draw the probe frames: ${r.tail.slice(-3).join(" | ")}`);
     return files;
   },

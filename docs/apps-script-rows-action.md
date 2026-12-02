@@ -5,15 +5,20 @@ script that is deployed today has the actions `headers`, `log` and `link` only, 
 and the "already in the sheet" list in `docs/pocket-engineer-content-playbook.md`.
 
 To let it read the sheet, add this action to the same `doPost(e)` handler (inside the existing `secret` check, next to
-`headers`), then deploy a new version of the web app. It is read-only.
+`headers`), then deploy a new version of the web app. It is read-only. The Scout reads `file`, `topic` and `hook`; the studio's **Sync from sheet** button (Calendar) reads the rest to fill the calendar and each video's Facebook / Instagram / TikTok posts. Use `getDisplayValues()` so dates arrive as `2026-12-02` text.
 
 ```js
 if (body.action === 'rows') {
   const sh = SpreadsheetApp.getActive().getSheetByName('Content Schedule');
   const last = sh.getLastRow();
-  // columns C, D, E from row 8: Video File, Topic, Hook (as in the playbook)
-  const values = last >= 8 ? sh.getRange(8, 3, last - 7, 3).getValues() : [];
-  return json({ ok: true, rows: values.filter(r => r[1]).map(r => ({ file: r[0], topic: r[1], hook: r[2] })) });
+  // data starts at row 8; columns A..O: Date, Slot, Video File, Topic, Hook, TikTok / IG / Facebook captions,
+  // Facebook, Instagram, TikTok status, Pinned Comment, Captions Ready, Notes, Local Path
+  const values = last >= 8 ? sh.getRange(8, 1, last - 7, 15).getDisplayValues() : [];
+  return json({ ok: true, rows: values.filter(r => r[3]).map(r => ({
+    date: r[0], slot: r[1], file: r[2], topic: r[3], hook: r[4],
+    tiktokCaption: r[5], igCaption: r[6], fbCaption: r[7],
+    facebook: r[8], instagram: r[9], tiktok: r[10], notes: r[13], localPath: r[14],
+  })) });
 }
 ```
 
