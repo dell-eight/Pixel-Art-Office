@@ -41,7 +41,7 @@ export function StudioShell({ studioName, children }: { studioName: string; chil
         </Link>
       ))}
       <div className="my-2 border-t-2 border-[var(--pe-line)]" />
-      <Link href="/" className="flex items-center gap-2.5 rounded px-3 py-2 text-sm text-[var(--pe-muted)] hover:text-white border-2 border-transparent" title="The film runner: gates, runs, the AI desks">
+      <Link href="/console" className="flex items-center gap-2.5 rounded px-3 py-2 text-sm text-[var(--pe-muted)] hover:text-white border-2 border-transparent" title="The film runner: gates, runs, the AI desks">
         <span className="material-symbols-outlined text-[20px]">precision_manufacturing</span>
         Production console
       </Link>

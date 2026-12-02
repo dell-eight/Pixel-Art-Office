@@ -55,7 +55,7 @@ export function FilmPanel({ videoId, onChange }: { videoId: string; onChange?: (
       <Panel title="Film">
         <p className="text-sm text-[var(--pe-muted)]">
           This video has no film folder yet. Move an idea into production with &quot;write the script&quot; to have the Writer make one, or create the folder in the{" "}
-          <a href="/" className="text-[var(--pe-blue)] hover:underline">
+          <a href="/console" className="text-[var(--pe-blue)] hover:underline">
             production console
           </a>
           .

@@ -65,12 +65,16 @@ export function Header({
       <div className="h-14 w-full px-4 flex items-center justify-between gap-4">
         {/* Logo and App Title */}
         <div className="flex items-center gap-3 min-w-0">
+          <a href="/studio" className="shrink-0 flex items-center gap-1 px-2 py-1 rounded border border-primary/50 bg-surface-container-high text-primary hover:bg-surface-bright font-mono text-label-sm font-bold uppercase" title="Back to Pocket Engineer Studio" data-testid="back-to-studio">
+            <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+            Studio
+          </a>
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="material-symbols-outlined text-primary-container text-[22px]">
               videogame_asset
             </span>
             <span className="font-headline font-bold text-headline-sm tracking-wider uppercase text-primary-container truncate">
-              Pixel-Art Office
+              Film Console
             </span>
             <span className="hidden xl:inline font-mono text-label-sm text-outline">
               // AI FACELESS REEL STUDIO

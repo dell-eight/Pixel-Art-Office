@@ -15,7 +15,10 @@
   --pe-amber: #fbbf24;
   background: var(--pe-navy);
   color: var(--pe-white);
-  min-height: 100vh;
+  /* the app's global styles lock the page (html and body are overflow:hidden), so the studio scrolls inside its own box */
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 /* a panel with a stepped (pixel) corner */

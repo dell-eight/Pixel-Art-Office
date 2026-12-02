@@ -139,7 +139,7 @@ describe("pipeline stages", () => {
     expect(stageProgress("script", CODE_FILM_MODES)).toBeCloseTo(2 / 9);
     expect(stageProgress("images", CODE_FILM_MODES)).toBeGreaterThan(0);
   });
-  const film = (over: Partial<FilmSummary> & { files?: Partial<FilmSummary["files"]> }): FilmSummary =>
+  const film = (over: Record<string, unknown> & { files?: Partial<FilmSummary["files"]> }): FilmSummary =>
     ({
       name: "f", title: "f", stage: "drafted", updatedAt: 0, logged: null, runnable: { ok: true, missing: [] }, nextStage: null, voiceChars: 0, run: null, running: false, qc: null, gate1: null, gate2: null, usage: null, writing: false, drawSheet: false,
       ...over,
