@@ -340,6 +340,8 @@ export const settingsInput = z.object({
     .object({ gateWaiting: z.boolean().default(true), runFinished: z.boolean().default(true), publishDue: z.boolean().default(true) })
     .default({ gateWaiting: true, runFinished: true, publishDue: true }),
   reduceMotion: z.boolean().default(false),
+  /** sync film folders, assets and the content sheet by itself every this many minutes while the studio is open (0 = only when you click) */
+  autoSyncMinutes: z.coerce.number().int().min(0).max(1440).default(10),
   /** requirements copied from each platform's own monetization page, with where you stand (nothing is assumed) */
   monetization: z
     .record(z.string(), z.array(z.object({ label: z.string().trim().min(1).max(120), current: z.coerce.number().min(0).default(0), target: z.coerce.number().min(0).default(0) })).max(20))

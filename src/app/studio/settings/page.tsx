@@ -230,6 +230,26 @@ export default function SettingsPage() {
           <p className="text-xs text-[var(--pe-slate)] mt-2">Alerts appear on the Studio floor page; the studio sends no email or push messages.</p>
         </Panel>
 
+        <Panel title="Auto sync" className="xl:col-span-2">
+          <p className="text-sm text-[var(--pe-muted)] mb-2">
+            While the studio is open, it brings in the film folders, their files and the content sheet's calendar by itself. The button in the sidebar still syncs on demand.
+          </p>
+          <Field label="Sync every">
+            <Select
+              value={String(s.autoSyncMinutes ?? 10)}
+              onChange={(e) => setS({ ...s, autoSyncMinutes: Number(e.target.value) })}
+              options={[
+                { value: "0", label: "Off (only when I click)" },
+                { value: "5", label: "5 minutes" },
+                { value: "10", label: "10 minutes" },
+                { value: "30", label: "30 minutes" },
+                { value: "60", label: "1 hour" },
+              ]}
+            />
+          </Field>
+          <p className="text-xs text-[var(--pe-slate)] mt-2">Save the settings to apply it.</p>
+        </Panel>
+
         <Panel title="Studio data" className="xl:col-span-2">
           <p className="text-sm text-[var(--pe-muted)] mb-2">
             Brings the film folders in as videos, imports the playbook backlog as ideas, and creates the default platforms and slots. Safe to repeat: nothing is overwritten.

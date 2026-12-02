@@ -10,7 +10,20 @@ export const maxDuration = 180;
  * those folders hold become assets, and the content sheet's calendar becomes each video's posts. A step that cannot run (for example
  * the sheet's web app has no `rows` action yet) is reported and the others still run.
  */
+let running = false;
+
 export async function POST() {
+  // two tabs (or the timer and a click) must not run the sync twice at once
+  if (running) return Response.json({ ok: true, skipped: true, sheet: { ok: false, error: "a sync is already running" }, errors: [] });
+  running = true;
+  try {
+    return await syncAll();
+  } finally {
+    running = false;
+  }
+}
+
+async function syncAll() {
   const out: { ok: true; films?: unknown; assets?: unknown; sheet: { ok: boolean; error?: string; [k: string]: unknown }; errors: string[] } = { ok: true, sheet: { ok: false }, errors: [] };
   try {
     out.films = await bootstrap();

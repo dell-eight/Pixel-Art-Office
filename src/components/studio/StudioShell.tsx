@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import React, { useState } from "react";
-import { api, cx, errorText, ToastProvider, useToast } from "./ui";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { api, cx, errorText, ToastProvider, useLoad, useToast } from "./ui";
 
 const NAV = [
   { href: "/studio", label: "Office", icon: "apartment", exact: true },
@@ -18,31 +18,105 @@ const NAV = [
   { href: "/studio/settings", label: "Settings", icon: "settings" },
 ] as const;
 
-/** One button that brings everything up to date: film folders, assets, and the content sheet's calendar. */
+type SyncReply = { skipped?: boolean; sheet: { ok: boolean; error?: string; matched?: number; rows?: number; created?: number; updated?: number }; errors: string[] };
+const LAST_KEY = "pe-studio-last-sync";
+type Last = { at: number; sheetError: string | null };
+function readLast(): Last | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST_KEY) ?? "null");
+    return v && typeof v.at === "number" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One button that brings everything up to date: film folders, assets, and the content sheet's calendar. It also does it by
+ * itself every few minutes while the studio is open and visible (Settings > Auto sync), quietly: the label under the button
+ * says when it last ran and whether the sheet could be read.
+ */
 function SyncButton() {
   const toast = useToast();
+  const settings = useLoad<{ settings: { autoSyncMinutes?: number } }>("/api/studio/settings");
+  const minutes = settings.data?.settings.autoSyncMinutes ?? 10;
   const [busy, setBusy] = useState(false);
-  const run = async () => {
+  const [last, setLast] = useState<Last | null>(null);
+  const running = useRef(false);
+  // the sidebar and the mobile menu each show this button: both read the same last-sync record
+  useEffect(() => {
+    const read = () => setLast(readLast());
+    read();
+    window.addEventListener("pe-studio-sync", read);
+    window.addEventListener("storage", read);
+    return () => {
+      window.removeEventListener("pe-studio-sync", read);
+      window.removeEventListener("storage", read);
+    };
+  }, []);
+
+  const sync = useCallback(async (quiet: boolean) => {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
-    const r = await api<{ sheet: { ok: boolean; error?: string; matched?: number; rows?: number; created?: number; updated?: number }; films?: { sync?: { created: number } }; errors: string[] }>("/api/studio/sync/all", { body: {} });
+    const r = await api<SyncReply>("/api/studio/sync/all", { body: {} });
+    running.current = false;
     setBusy(false);
-    if (!r.ok) return toast("error", errorText(r));
+    if (!r.ok) {
+      if (!quiet) toast("error", errorText(r));
+      return;
+    }
     const d = r.data;
-    const sheet = d.sheet.ok ? `sheet: ${d.sheet.matched} of ${d.sheet.rows} rows, ${d.sheet.created} added, ${d.sheet.updated} updated` : `sheet not synced (${d.sheet.error})`;
-    toast(d.sheet.ok && !d.errors.length ? "ok" : "info", `Synced film folders and assets; ${sheet}${d.errors.length ? `; ${d.errors.join("; ")}` : ""}`);
+    if (d.skipped) return;
+    const now = Date.now();
+    const rec: Last = { at: now, sheetError: d.sheet.ok ? null : (d.sheet.error ?? "not synced") };
+    try {
+      localStorage.setItem(LAST_KEY, JSON.stringify(rec));
+    } catch {
+      /* private mode: the label still works for this tab */
+    }
+    setLast(rec);
+    if (!quiet) {
+      const sheet = d.sheet.ok ? `sheet: ${d.sheet.matched} of ${d.sheet.rows} rows, ${d.sheet.created} added, ${d.sheet.updated} updated` : `sheet not synced (${d.sheet.error})`;
+      toast(d.sheet.ok && !d.errors.length ? "ok" : "info", `Synced film folders and assets; ${sheet}${d.errors.length ? `; ${d.errors.join("; ")}` : ""}`);
+    }
     window.dispatchEvent(new Event("pe-studio-sync"));
-  };
+  }, [toast]);
+
+  // the timer: check every 30 s, run when the interval has passed since the last sync (shared by tabs through localStorage)
+  useEffect(() => {
+    if (!settings.data || minutes <= 0) return;
+    const due = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - (readLast()?.at ?? 0) >= minutes * 60_000) void sync(true);
+    };
+    due();
+    const t = setInterval(due, 30_000);
+    document.addEventListener("visibilitychange", due);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", due);
+    };
+  }, [minutes, settings.data, sync]);
+
+  const time = last ? new Date(last.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
   return (
-    <button
-      onClick={run}
-      disabled={busy}
-      data-testid="sync-all"
-      title="Film folders, assets and the content sheet's calendar, all at once"
-      className="flex w-full items-center justify-center gap-2 rounded border-2 border-[var(--pe-orange)] px-3 py-2 text-sm font-bold text-white hover:bg-[var(--pe-orange)] disabled:opacity-60 transition"
-    >
-      <span className={cx("material-symbols-outlined text-[20px]", busy && "animate-spin")}>sync</span>
-      {busy ? "Syncing..." : "Sync everything"}
-    </button>
+    <div>
+      <button
+        onClick={() => void sync(false)}
+        disabled={busy}
+        data-testid="sync-all"
+        title="Film folders, assets and the content sheet's calendar, all at once"
+        className="flex w-full items-center justify-center gap-2 rounded border-2 border-[var(--pe-orange)] px-3 py-2 text-sm font-bold text-white hover:bg-[var(--pe-orange)] disabled:opacity-60 transition"
+      >
+        <span className={cx("material-symbols-outlined text-[20px]", busy && "animate-spin")}>sync</span>
+        {busy ? "Syncing..." : "Sync everything"}
+      </button>
+      <div className="mt-1 px-1 text-[11px] leading-tight text-[var(--pe-muted)]" data-testid="sync-status">
+        {minutes > 0 ? `Auto every ${minutes} min` : "Auto sync off"}
+        {time && ` · last ${time}`}
+        {last?.sheetError && <span className="block text-[var(--pe-amber)]">Sheet not synced: {last.sheetError}</span>}
+      </div>
+    </div>
   );
 }
 
@@ -53,9 +127,6 @@ export function StudioShell({ studioName, children }: { studioName: string; chil
 
   const links = (
     <nav aria-label="Studio" className="flex flex-col gap-0.5">
-      <div className="mb-2">
-        <SyncButton />
-      </div>
       {NAV.map((n) => (
         <Link
           key={n.href}
@@ -76,6 +147,9 @@ export function StudioShell({ studioName, children }: { studioName: string; chil
         <span className="material-symbols-outlined text-[20px]">precision_manufacturing</span>
         Production console
       </Link>
+      <div className="mt-3">
+        <SyncButton />
+      </div>
     </nav>
   );
 
