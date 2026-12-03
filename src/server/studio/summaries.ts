@@ -183,15 +183,19 @@ export async function homeSummary(db: PrismaClient = prisma, now = new Date()) {
 
 // ---------------------------------------------------------------- analytics
 
-export async function analyticsSummary(db: PrismaClient = prisma) {
+/** `platformKey` limits every number to one platform (the Facebook, Instagram, TikTok and YouTube tabs); empty means overall. */
+export async function analyticsSummary(db: PrismaClient = prisma, platformKey?: string | null) {
   const settings = await getSettings(db);
   const tz = settings.timezone;
-  const [rows, videos, platforms, followers] = await Promise.all([
+  const [allRows, videos, platforms, allFollowers] = await Promise.all([
     db.analyticsSnapshot.findMany({ orderBy: { reportDate: "asc" } }),
     db.video.findMany({ select: { id: true, title: true, category: true, pillar: true } }),
     db.platform.findMany({ orderBy: { sortOrder: "asc" } }),
     db.followerCount.findMany({ orderBy: { date: "asc" }, include: { platform: true } }),
   ]);
+  const only = platformKey ? platforms.find((p) => p.key === platformKey) : undefined;
+  const rows = platformKey ? allRows.filter((r) => r.platformId === only?.id) : allRows;
+  const followers = platformKey ? allFollowers.filter((f) => f.platformId === only?.id) : allFollowers;
   const snaps = rows as unknown as Snap[];
   const latest = latestPerVideoPlatform(snaps);
   const vById = new Map(videos.map((v) => [v.id, v]));
@@ -223,7 +227,7 @@ export async function analyticsSummary(db: PrismaClient = prisma) {
     return [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, list]) => ({ key: k, ...sumSnaps(list) }));
   };
 
-  const sources = { manual: snaps.filter((s) => s.source === "manual").length, imported: snaps.filter((s) => s.source === "imported").length };
+  const sources = { manual: snaps.filter((s) => s.source === "manual").length, imported: snaps.filter((s) => s.source === "imported").length, api: snaps.filter((s) => s.source === "api").length };
   const growth = platforms
     .map((p) => ({ key: p.key, name: p.name, points: followers.filter((f) => f.platformId === p.id).map((f) => ({ date: f.date, followers: f.followers, source: f.source })) }))
     .filter((p) => p.points.length > 0);

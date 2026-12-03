@@ -1,0 +1,146 @@
+import type { PrismaClient } from "@prisma/client";
+import { prisma } from "@/server/db";
+import { logActivity } from "./core";
+import { titleKey } from "./modules";
+
+/**
+ * Pulls numbers straight from the platforms' own APIs into AnalyticsSnapshot (one row per video, platform and day, source "api").
+ * Facebook and Instagram use the Meta Graph API. Each platform runs only when its keys are in .env, and a failure on one never stops the rest.
+ *
+ *   PE_META_PAGE_ID        the Facebook Page id
+ *   PE_META_PAGE_TOKEN     a long-lived Page access token (also reads the Instagram account linked to the Page)
+ *   PE_META_IG_USER_ID     the Instagram business/creator account id (optional; leave empty to skip Instagram)
+ */
+
+const GRAPH = "https://graph.facebook.com/v23.0";
+
+export interface PlatformSyncResult {
+  platform: string;
+  status: "synced" | "not-configured" | "failed";
+  matched?: number;
+  unmatched?: number;
+  error?: string;
+}
+
+type Metrics = { views: number | null; likes: number | null; comments: number | null; shares: number | null; reach: number | null; avgWatchSec: number | null };
+interface Post {
+  id: string;
+  text: string;
+  url: string;
+  metrics: Metrics;
+}
+
+async function graph<T>(pathAndQuery: string, token: string): Promise<T> {
+  const sep = pathAndQuery.includes("?") ? "&" : "?";
+  const res = await fetch(`${GRAPH}${pathAndQuery}${sep}access_token=${encodeURIComponent(token)}`, { cache: "no-store" });
+  const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } } & T;
+  if (!res.ok) throw new Error(body.error?.message ?? `Meta answered ${res.status}`);
+  return body;
+}
+
+/** One insight at a time: a metric a post type does not support must not lose the others. */
+async function insight(id: string, metric: string, token: string, edge: "insights" | "video_insights" = "insights"): Promise<number | null> {
+  try {
+    const r = await graph<{ data?: { values?: { value: unknown }[]; total_value?: { value: unknown } }[] }>(`/${id}/${edge}?metric=${metric}`, token);
+    const d = r.data?.[0];
+    const v = d?.total_value?.value ?? d?.values?.[0]?.value;
+    return typeof v === "number" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+async function facebookPosts(pageId: string, token: string): Promise<Post[]> {
+  const list = await graph<{ data?: { id: string; description?: string; title?: string; permalink_url?: string; likes?: { summary?: { total_count?: number } }; comments?: { summary?: { total_count?: number } } }[] }>(
+    `/${pageId}/video_reels?limit=50&fields=id,description,title,permalink_url,likes.summary(true).limit(0),comments.summary(true).limit(0)`,
+    token,
+  );
+  const posts: Post[] = [];
+  for (const r of list.data ?? []) {
+    // Facebook reels keep their numbers on the video_insights edge (the plain insights edge does not exist for them)
+    const views = await insight(r.id, "blue_reels_play_count", token, "video_insights");
+    const watchMs = await insight(r.id, "post_video_avg_time_watched", token, "video_insights");
+    posts.push({
+      id: r.id,
+      text: `${r.title ?? ""} ${r.description ?? ""}`.trim(),
+      url: r.permalink_url ? (r.permalink_url.startsWith("http") ? r.permalink_url : `https://www.facebook.com${r.permalink_url}`) : "",
+      metrics: { views, likes: r.likes?.summary?.total_count ?? null, comments: r.comments?.summary?.total_count ?? null, shares: null, reach: null, avgWatchSec: watchMs == null ? null : Math.round(watchMs / 10) / 100 },
+    });
+  }
+  return posts;
+}
+
+async function instagramPosts(igUserId: string, token: string): Promise<Post[]> {
+  const list = await graph<{ data?: { id: string; caption?: string; permalink?: string; like_count?: number; comments_count?: number; media_product_type?: string }[] }>(
+    `/${igUserId}/media?limit=50&fields=id,caption,permalink,like_count,comments_count,media_product_type`,
+    token,
+  );
+  const posts: Post[] = [];
+  for (const m of (list.data ?? []).filter((x) => x.media_product_type === "REELS" || !x.media_product_type)) {
+    const views = await insight(m.id, "views", token);
+    const reach = await insight(m.id, "reach", token);
+    const shares = await insight(m.id, "shares", token);
+    const watchMs = await insight(m.id, "ig_reels_avg_watch_time", token);
+    posts.push({
+      id: m.id,
+      text: m.caption ?? "",
+      url: m.permalink ?? "",
+      metrics: { views, likes: m.like_count ?? null, comments: m.comments_count ?? null, shares, reach, avgWatchSec: watchMs == null ? null : Math.round(watchMs / 10) / 100 },
+    });
+  }
+  return posts;
+}
+
+/** The studio video a platform post belongs to: the link you saved when you posted it wins, then the title inside the caption. */
+async function save(platformKey: string, posts: Post[], db: PrismaClient): Promise<PlatformSyncResult> {
+  const platform = await db.platform.findFirst({ where: { key: platformKey } });
+  if (!platform) return { platform: platformKey, status: "failed", error: "The platform is not set up in the studio" };
+  const videos = await db.video.findMany({ select: { id: true, title: true, topic: true } });
+  const records = await db.publishingRecord.findMany({ where: { platformId: platform.id, publishedUrl: { not: null } }, select: { videoId: true, publishedUrl: true } });
+  const idOf = (u: string) => u.replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
+  const byUrl = new Map(records.map((r) => [idOf(r.publishedUrl!), r.videoId]));
+  const keyed = videos.flatMap((v) => [{ id: v.id, key: titleKey(v.title) }, { id: v.id, key: titleKey(v.topic) }]).filter((k) => k.key.length > 6);
+  const date = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+  const batch = `api-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}`;
+  let matched = 0;
+  let unmatched = 0;
+  for (const p of posts) {
+    const text = titleKey(p.text);
+    const videoId = (p.url ? byUrl.get(idOf(p.url)) : undefined) ?? keyed.find((k) => text.includes(k.key))?.id;
+    if (!videoId) {
+      unmatched++;
+      continue;
+    }
+    matched++;
+    const data = { ...p.metrics, source: "api", importBatch: batch };
+    const cur = await db.analyticsSnapshot.findFirst({ where: { videoId, platformId: platform.id, reportDate: date } });
+    if (cur) await db.analyticsSnapshot.update({ where: { id: cur.id }, data });
+    else await db.analyticsSnapshot.create({ data: { videoId, platformId: platform.id, reportDate: date, ...data } });
+  }
+  return { platform: platformKey, status: "synced", matched, unmatched };
+}
+
+/** Run every configured platform. Platforms without keys are reported as "not-configured", not as errors. */
+export async function syncAnalytics(db: PrismaClient = prisma): Promise<PlatformSyncResult[]> {
+  const out: PlatformSyncResult[] = [];
+  const pageId = process.env.PE_META_PAGE_ID?.trim();
+  const token = process.env.PE_META_PAGE_TOKEN?.trim();
+  const igId = process.env.PE_META_IG_USER_ID?.trim();
+  const run = async (platform: string, enabled: boolean, load: () => Promise<Post[]>) => {
+    if (!enabled) {
+      out.push({ platform, status: "not-configured" });
+      return;
+    }
+    try {
+      out.push(await save(platform, await load(), db));
+    } catch (err) {
+      out.push({ platform, status: "failed", error: err instanceof Error ? err.message : "failed" });
+    }
+  };
+  await run("facebook", !!(pageId && token), () => facebookPosts(pageId!, token!));
+  await run("instagram", !!(igId && token), () => instagramPosts(igId!, token!));
+  out.push({ platform: "tiktok", status: "not-configured" }, { platform: "youtube", status: "not-configured" });
+  const done = out.filter((r) => r.status === "synced");
+  if (done.length) await logActivity("analytics.sync", `Analytics synced from ${done.map((r) => `${r.platform} (${r.matched} posts)`).join(", ")}`, {}, db);
+  return out;
+}

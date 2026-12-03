@@ -1,5 +1,6 @@
 import { callSheet, LogError } from "@/server/peStudio/logToSheet";
 import { bootstrap } from "@/server/studio/core";
+import { syncAnalytics } from "@/server/studio/analyticsSync";
 import { importSheetRows, scanAssets, type SheetRow } from "@/server/studio/modules";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export async function POST() {
 }
 
 async function syncAll() {
-  const out: { ok: true; films?: unknown; assets?: unknown; sheet: { ok: boolean; error?: string; [k: string]: unknown }; errors: string[] } = { ok: true, sheet: { ok: false }, errors: [] };
+  const out: { ok: true; films?: unknown; assets?: unknown; analytics?: unknown; sheet: { ok: boolean; error?: string; [k: string]: unknown }; errors: string[] } = { ok: true, sheet: { ok: false }, errors: [] };
   try {
     out.films = await bootstrap();
   } catch (err) {
@@ -45,6 +46,13 @@ async function syncAll() {
   } catch (err) {
     out.sheet = { ok: false, error: err instanceof Error ? err.message : "failed" };
   }
-  if (out.errors.length === 2 && !out.sheet.ok) return Response.json({ ...out, ok: false, error: out.errors.join("; ") }, { status: 500 });
+  try {
+    const platforms = await syncAnalytics();
+    out.analytics = platforms;
+    for (const p of platforms) if (p.status === "failed") out.errors.push(`Analytics (${p.platform}): ${p.error}`);
+  } catch (err) {
+    out.errors.push(`Analytics: ${err instanceof Error ? err.message : "failed"}`);
+  }
+  if (out.errors.length >= 2 && !out.films && !out.assets && !out.sheet.ok) return Response.json({ ...out, ok: false, error: out.errors.join("; ") }, { status: 500 });
   return Response.json(out);
 }

@@ -358,7 +358,7 @@ const ALIASES: Record<string, string[]> = {
 };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 %()]+/g, " ").replace(/\s+/g, " ").trim();
-const titleKey = (s: string) => norm(s).replace(/\b(how|why|does|do|a|an|the|works?|is|are|to|of|it)\b/g, "").replace(/\s+/g, " ").trim();
+export const titleKey = (s: string) => norm(s).replace(/\b(how|why|does|do|a|an|the|works?|is|are|to|of|it)\b/g, "").replace(/\s+/g, " ").trim();
 
 export interface ImportRow {
   line: number;
