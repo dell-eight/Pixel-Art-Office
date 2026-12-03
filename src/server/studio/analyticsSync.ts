@@ -98,8 +98,8 @@ async function instagramPosts(igUserId: string, token: string): Promise<Post[]> 
   return posts;
 }
 
-/** The studio video a platform post belongs to: the link you saved when you posted it wins, then the title inside the caption. */
-async function save(platformKey: string, posts: Post[], db: PrismaClient): Promise<PlatformSyncResult> {
+/** The studio video a platform post belongs to: the link you saved when you posted it wins, then the caption you wrote for it, then its title or topic inside the post's text. */
+export async function save(platformKey: string, posts: Post[], db: PrismaClient): Promise<PlatformSyncResult> {
   const platform = await db.platform.findFirst({ where: { key: platformKey } });
   if (!platform) return { platform: platformKey, status: "failed", error: "The platform is not set up in the studio" };
   const videos = await db.video.findMany({ select: { id: true, title: true, topic: true } });
@@ -111,6 +111,12 @@ async function save(platformKey: string, posts: Post[], db: PrismaClient): Promi
     return u.replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
   };
   const byUrl = new Map(records.map((r) => [idOf(r.publishedUrl!), r.videoId]));
+  // The caption saved for a video starts with its hook, and the posted caption (or a YouTube description) repeats it, so the
+  // hook line identifies the video even when its folder-style title ("kettle-works") never appears in the post.
+  const captions = await db.publishingRecord.findMany({ where: { caption: { not: null } }, select: { videoId: true, caption: true } });
+  const heads = captions
+    .map((c) => ({ id: c.videoId, key: titleKey((c.caption ?? "").split(/\r?\n/).find((l) => l.trim()) ?? "") }))
+    .filter((h) => h.key.length >= 15);
   const keyed = videos.flatMap((v) => [{ id: v.id, key: titleKey(v.title) }, { id: v.id, key: titleKey(v.topic) }]).filter((k) => k.key.length > 6);
   const date = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
   const batch = `api-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}`;
@@ -118,7 +124,7 @@ async function save(platformKey: string, posts: Post[], db: PrismaClient): Promi
   let unmatched = 0;
   for (const p of posts) {
     const text = titleKey(p.text);
-    const videoId = (p.url ? byUrl.get(idOf(p.url)) : undefined) ?? keyed.find((k) => text.includes(k.key))?.id;
+    const videoId = (p.url ? byUrl.get(idOf(p.url)) : undefined) ?? heads.find((h) => text.includes(h.key))?.id ?? keyed.find((k) => text.includes(k.key))?.id;
     if (!videoId) {
       unmatched++;
       continue;
