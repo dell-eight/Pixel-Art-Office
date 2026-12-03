@@ -6,6 +6,7 @@
   (Episodes 1-2 used stability 0.50, style 0). Lower stability = more expressive.
 - Pacing: gaps between sentences are cut to 0.32 s by `gen-voice.mjs` (long pauses were "boring").
 - Script style: hook as a statement or question, short sentences, a few emphasis cues (CAPS word, "!", "..."), "Water. Heat. Pressure." style payoff.
+- Outro line (fixed, last spoken line of every reel, exactly): "Follow Pocket Engineer for more machines, sliced open." (user-decided 2026-12-03; replaces "Follow Pocket Engineer to see how everyday things work."). End-card text matches: FOLLOW / POCKET ENGINEER / for more machines, sliced open.
 - API key: `ELEVENLABS_API_KEY` in `C:\Repo\Pixel-Art-Office\.env`. Never print it or copy it into files.
 
 ## Use

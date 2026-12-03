@@ -21,7 +21,7 @@ Produce a complete production plan, in this order of work:
 Machine, runtime (30–40 s), the one idea in one sentence, shot count (7–8), Vidu clip count (3–5), Gemini image count, voiceover word count, folder path `C:\PocketEngineer_Outputs\Episode N <machine>\`.
 
 ## 3. SHOT LIST (7–8 shots)
-Shape (playbook timing): hook (0–3 s, object intact) → curiosity gap (3–8 s, slice open) → mechanism: follow one thing (water, heat, electricity or force) through the machine (8–25 s) → aha, the parts working together (25–32 s) → follow prompt and end card (32–40 s): "Follow Pocket Engineer for more machines, sliced open."
+Shape (playbook timing): hook (0–3 s, object intact) → curiosity gap (3–8 s, slice open) → mechanism: follow one thing (water, heat, electricity or force) through the machine (8–25 s) → aha, the parts working together (25–32 s) → follow prompt and end card (32–40 s): "Follow Pocket Engineer for more machines, sliced open." (fixed outro voice line, always exactly this)
 Per shot: number, time range, what is on screen, the ONE orange part, source (still with a CapCut move, Vidu clip, or two stills with a hard cut), and IMAGES USED: the exact filenames (shot-03-start → shot-03-end, shot-08a hard cut to shot-08b, shot-02 reversed). Note any edit a file needs, such as "flip horizontally".
 Reversing the slice clip is the free ending.
 

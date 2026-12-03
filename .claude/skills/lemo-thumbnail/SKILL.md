@@ -44,6 +44,8 @@ the whole object live inside y 300-1620**; the strips above and below are calm c
    `<PE_DRIVE_DIR>\Thumbnails\<title>-thumbnail.png`. When Drive has synced, get the file's id from the Drive folder
    `1RvqdIhfz7MmXmRfPS9QUaToFcn7cq7l5` (Chrome: `[data-id]` rows) and write `https://drive.google.com/file/d/<id>/view` into the row's
    **Thumbnail** column (P) and the local file path (`<film folder>\thumbnail.png`) into the **Thumbnail Local Path** column (Q) of sheet `1pMNY-OSZk2ZQ6lV9xXIo8lOWDxRV1MnUs-W7IWOLaaI`, tab "Content Schedule", with the Sheets tool.
+   Also, always link the video itself: find the video's Drive id in the same way and set the row's **Video File / ID** cell (C) to
+   `=HYPERLINK("https://drive.google.com/file/d/<video id>/view","<file name>.mp4")` (shows the file name, links to Drive; the logger leaves C as plain text).
    If `G:` isn't mounted, start `C:\Program Files\Google\Drive File Stream\<version>\GoogleDriveFS.exe`. Never post or publish.
 
 ## Posting and scheduling

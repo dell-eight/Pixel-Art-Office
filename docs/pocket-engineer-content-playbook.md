@@ -87,7 +87,7 @@ meanwhile). When presenting the pick, say "not in the content sheet" so the chec
 | 3–8 s | **Curiosity** | Say what the viewer is about to discover — open the gap ("…but a tiny valve decides everything"). |
 | 8–25 s | **Mechanism** | Slice it open. Follow ONE thing (water, air, force, signal) through the parts, one orange part at a time. |
 | 25–32 s | **Aha** | Show the parts working together; the moment the hook's question is answered. |
-| 32–40 s | **Follow prompt** | A natural reason to follow, tied to the series ("Follow Pocket Engineer to see how everyday things work."). |
+| 32–40 s | **Follow prompt** | A natural reason to follow, tied to the series (fixed outro voice line, always exactly: "Follow Pocket Engineer for more machines, sliced open."). |
 
 Hard limit 45 s, for every Pocket Engineer video (Lemo films and photoreal episodes alike). Longer only when the user asks.
 
@@ -179,7 +179,9 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Everyday | Air conditioner | 7 PM | "Your AC is a heat pump pointed outside." | |
 | Hidden | Ballpoint pen click | 9 AM | "Every click turns a tiny cam." | done (retractable pen, in sheet) |
 | Hidden | Trigger spray bottle | 2 PM | "Two tiny valves make that mist." | done (watercolor film) |
-| Hidden | Tape measure lock and return | 9 AM | "Why does a tape measure snap back?" | |
+| Hidden | Tape measure lock and return | 9 AM | "Why does a tape measure snap back?" | done 2026-12-02 (v2, sheet row 23, Sat 9 AM) |
+| Hidden | Garbage disposal grind ring | 9 AM | "Your garbage disposal has no blades." | done 2026-12-02 (Lemo film, Sat 12-05 2 PM, sheet row 28) |
+| Hidden | Door lock (pin tumbler) | 2 PM | "Your door lock can't read your key." | done 2026-12-03 (Lemo film, Sun 12-06 2 PM) |
 | Hidden | Zipper | 2 PM | "A zipper is a wedge that locks teeth." | |
 | Hidden | Mechanical pencil lead advance | 9 AM | "How does one click push out exactly this much lead?" | |
 | Secrets | Round manhole covers | 2 PM | "Why are manhole covers round?" | |
@@ -197,6 +199,9 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Magic | Water tower | 2 PM | "Why do towns keep water up in the sky?" | |
 | Magic | Escalator steps | 7 PM | "Where do escalator steps go?" | |
 | Magic | Vending machine coil | 7 PM | "How does a vending machine know what you paid?" | |
+| Magic | Lava lamp convection | 2 PM | "There's no lava in a lava lamp." | done 2026-12-02 (Lemo, sheet row 27) |
+| Everyday | Pressure cooker (weighted valve, boiling point) | 7 PM | "Water can't boil hotter. Unless it's trapped." | done 2026-12-03 (Lemo, Sun 12-06 7 PM, Best storytelling) |
+| Magic | Clock escapement (pendulum + anchor) | 7 PM | "Clock gears want to run away." | done 2026-12-02 (sheet row 25, Sat 12-05 7 PM) |
 
 Already in the sheet on 2026-12-01 (never repeat): espresso machine, toilet flush, electric kettle, combination lock,
 noise-cancelling headphones, refrigerator, washing machine, hydraulic jack, elevator, bicycle freewheel, ratchet wrench,

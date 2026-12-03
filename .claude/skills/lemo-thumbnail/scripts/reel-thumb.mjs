@@ -43,6 +43,7 @@ await page.evaluate(o => {
   if (has('bg')) set('bg', c => charcoal(c));
   if (has('camAt')) { const f0 = eval('camAt'); set('camAt', (i, t) => { const [x, y, s] = f0(i, t); return [x - dx, y - dy, s * z]; }); }      // shot-based films
   else if (has('cam')) { const f0 = eval('cam'); set('cam', t => { const [x, y, s] = f0(t); return [x - dx, y - dy, s * z]; }); }               // headphones, jack
+  else if (has('camFor')) { const f0 = eval('camFor'); set('camFor', (k, t) => { const c = f0(k, t); return { cx: c.cx - dx, cy: c.cy - dy, s: c.s * z }; }); }   // tape measure v2 ({cx,cy,s})
   if (has('renderScene')) { const f0 = eval('renderScene'); set('renderScene', (t, v, m) => f0(t, [v[0] - dx, v[1] - dy, v[2] * z, (v[3] || 1010)], m)); }   // kettle
 }, o);
 
