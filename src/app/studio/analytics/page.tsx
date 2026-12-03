@@ -47,20 +47,21 @@ interface ImportRow {
   problem?: string;
 }
 
-/** One tab per platform. YouTube is planned, so its tab only says so. */
+/** One tab per platform. */
 const TABS = [
   { key: "", label: "Overall", icon: "dashboard" },
   { key: "facebook", label: "Facebook", icon: "thumb_up" },
   { key: "instagram", label: "Instagram", icon: "photo_camera" },
   { key: "tiktok", label: "TikTok", icon: "music_note" },
-  { key: "youtube", label: "YouTube", icon: "smart_display", soon: true },
+  { key: "youtube", label: "YouTube", icon: "smart_display" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 /** How each platform's numbers get here right now. */
 const HOW: Record<string, string> = {
   facebook: "Synced from the Facebook Graph API every time you press Sync platforms (or Sync everything).",
   instagram: "Synced from the Instagram Graph API every time you press Sync platforms (or Sync everything).",
-  tiktok: "Not connected yet (TikTok has to approve the app first). For now use Import CSV with the export from TikTok Studio, or Add numbers.",
+  tiktok: "Synced from the TikTok Display API once it is connected (docs/tiktok-analytics-setup.md). Until then use Import CSV with the export from TikTok Studio, or Add numbers.",
+  youtube: "Synced from the YouTube Data and Analytics APIs (docs/youtube-analytics-setup.md). Only public Shorts are counted. Views, likes and comments need the API key; shares, watch time and retention need the Google sign-in (scripts/setup-youtube-analytics.ps1) and run about a day behind. YouTube does not report reach.",
 };
 
 const C = { orange: "#FF5A1F", blue: "#168BFF", green: "#22c55e", slate: "#64748b" };
@@ -97,8 +98,7 @@ export default function AnalyticsPage() {
   const toast = useToast();
   const confirm = useConfirm();
   const [tab, setTab] = useState<TabKey>("");
-  const soon = tab === "youtube";
-  const sum = useLoad<Summary>(soon ? null : `/api/studio/summary/analytics${tab ? `?platform=${tab}` : ""}`);
+  const sum = useLoad<Summary>(`/api/studio/summary/analytics${tab ? `?platform=${tab}` : ""}`);
   const rows = useLoad<{ items: Row[] }>("/api/studio/analytics?take=300");
   const plats = useLoad<{ items: { id: string; name: string; status: string }[] }>("/api/studio/platforms");
   const vids = useLoad<{ items: { id: string; title: string }[] }>("/api/studio/videos?take=1000");
@@ -115,19 +115,20 @@ export default function AnalyticsPage() {
     void rows.reload();
   };
   const platforms = plats.data?.items ?? [];
-  const d = soon ? null : sum.data;
+  const d = sum.data;
   const tabInfo = TABS.find((t) => t.key === tab)!;
   const tabPlatform = platforms.find((p) => p.name.toLowerCase().startsWith(tab) && tab !== "");
   const shownRows = (rows.data?.items ?? []).filter((r) => !tab || r.platform.name.toLowerCase().startsWith(tab)).slice(0, 40);
   const [syncing, setSyncing] = useState(false);
   const syncPlatforms = async () => {
     setSyncing(true);
-    const r = await api<{ platforms: { platform: string; status: string; matched?: number; unmatched?: number; followers?: number | null; error?: string }[] }>("/api/studio/analytics/sync", { body: {} });
+    const r = await api<{ platforms: { platform: string; status: string; matched?: number; unmatched?: number; followers?: number | null; error?: string; analyticsError?: string }[] }>("/api/studio/analytics/sync", { body: {} });
     setSyncing(false);
     if (!r.ok) return toast("error", errorText(r));
     const done = r.data.platforms.filter((p) => p.status === "synced");
     const failed = r.data.platforms.filter((p) => p.status === "failed");
     if (failed.length) toast("error", failed.map((p) => `${p.platform}: ${p.error}`).join("; "));
+    else if (done.some((p) => p.analyticsError)) toast("error", done.filter((p) => p.analyticsError).map((p) => `${p.platform}: public numbers saved, but watch time and shares failed: ${p.analyticsError}`).join("; "));
     else if (done.length) toast("ok", `Synced ${done.map((p) => `${p.platform} (${p.matched} posts${p.followers != null ? `, ${fmtNum(p.followers)} followers` : ""})`).join(", ")}`);
     else toast("info", "No platform is connected yet");
     reload();
@@ -240,16 +241,11 @@ export default function AnalyticsPage() {
               {t.icon}
             </span>
             {t.label}
-            {"soon" in t && t.soon && <span className="text-[10px] uppercase opacity-70">soon</span>}
           </button>
         ))}
       </div>
-      {tab && !soon && HOW[tab] && <p className="text-xs text-[var(--pe-muted)] mb-3">{HOW[tab]}{tab !== "tiktok" ? " Follower totals are saved once a day, so growth builds up from the first sync." : ""}</p>}
-      {soon ? (
-        <Panel>
-          <Empty icon="smart_display" title="YouTube analytics: coming soon" text="YouTube Shorts is planned but not connected yet. Nothing is posted there and no numbers are collected. This tab will fill in once the connection is built." />
-        </Panel>
-      ) : sum.loading && !d ? (
+      {tab && HOW[tab] && <p className="text-xs text-[var(--pe-muted)] mb-3">{HOW[tab]}{tab !== "tiktok" ? " Follower totals are saved once a day, so growth builds up from the first sync." : ""}</p>}
+      {sum.loading && !d ? (
         <Loading />
       ) : sum.error || !d ? (
         <ErrorBox text={sum.error ?? "No data"} onRetry={sum.reload} />
@@ -363,7 +359,7 @@ export default function AnalyticsPage() {
         </div>
       )}
 
-      {!soon && <Panel title={tab ? `Recent ${tabInfo.label} records` : "Recent records"} className="mt-4">
+      <Panel title={tab ? `Recent ${tabInfo.label} records` : "Recent records"} className="mt-4">
         {!shownRows.length ? (
           <p className="text-sm text-[var(--pe-muted)]">Nothing entered yet.</p>
         ) : (
@@ -390,7 +386,7 @@ export default function AnalyticsPage() {
             </table>
           </div>
         )}
-      </Panel>}
+      </Panel>
 
       <Dialog
         open={entry === "numbers"}

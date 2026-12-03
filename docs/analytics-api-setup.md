@@ -26,4 +26,4 @@ PE_META_IG_USER_ID=
 1. The link you saved when you marked a video posted (Publishing > "I posted it") matches the post's permalink.
 2. Otherwise the video's title must appear in the post's caption.
 
-Posts that match neither are counted as "unmatched" and skipped. TikTok and YouTube are not connected yet (use the CSV import on the Analytics page).
+Posts that match neither are counted as "unmatched" and skipped. TikTok is set up in `docs/tiktok-analytics-setup.md` and YouTube Shorts in `docs/youtube-analytics-setup.md`.

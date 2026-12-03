@@ -2,6 +2,8 @@ import type { PrismaClient } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { logActivity } from "./core";
 import { titleKey } from "./modules";
+import { readTikTok, tiktokConfigured } from "./tiktok";
+import { readYouTube, readYouTubeOwnerStats, youtubeAnalyticsConfigured, youtubeConfigured, type YouTubeOwnerStats } from "./youtube";
 
 /**
  * Pulls numbers straight from the platforms' own APIs into AnalyticsSnapshot (one row per video, platform and day, source "api").
@@ -22,10 +24,12 @@ export interface PlatformSyncResult {
   /** today's follower total, when it could be read */
   followers?: number | null;
   followersError?: string;
+  /** YouTube only: the owner-only numbers (shares, watch time) could not be read; the public numbers were still saved */
+  analyticsError?: string;
   error?: string;
 }
 
-type Metrics = { views: number | null; likes: number | null; comments: number | null; shares: number | null; reach: number | null; avgWatchSec: number | null };
+type Metrics = { views: number | null; likes: number | null; comments: number | null; shares: number | null; reach: number | null; avgWatchSec: number | null; retentionPct?: number | null };
 interface Post {
   id: string;
   text: string;
@@ -100,7 +104,12 @@ async function save(platformKey: string, posts: Post[], db: PrismaClient): Promi
   if (!platform) return { platform: platformKey, status: "failed", error: "The platform is not set up in the studio" };
   const videos = await db.video.findMany({ select: { id: true, title: true, topic: true } });
   const records = await db.publishingRecord.findMany({ where: { platformId: platform.id, publishedUrl: { not: null } }, select: { videoId: true, publishedUrl: true } });
-  const idOf = (u: string) => u.replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
+  const idOf = (u: string) => {
+    // youtu.be/ID, youtube.com/watch?v=ID and youtube.com/shorts/ID are the same video
+    const yt = /(?:youtu\.be\/|youtube\.com\/(?:shorts\/|embed\/|live\/)|[?&]v=)([\w-]{11})/i.exec(u);
+    if (yt && /youtu/i.test(u)) return `youtube:${yt[1]}`;
+    return u.replace(/[?#].*$/, "").replace(/\/+$/, "").toLowerCase();
+  };
   const byUrl = new Map(records.map((r) => [idOf(r.publishedUrl!), r.videoId]));
   const keyed = videos.flatMap((v) => [{ id: v.id, key: titleKey(v.title) }, { id: v.id, key: titleKey(v.topic) }]).filter((k) => k.key.length > 6);
   const date = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
@@ -169,7 +178,49 @@ export async function syncAnalytics(db: PrismaClient = prisma): Promise<Platform
   };
   await run("facebook", !!(pageId && token), () => facebookPosts(pageId!, token!), pageId);
   await run("instagram", !!(igId && token), () => instagramPosts(igId!, token!), igId);
-  out.push({ platform: "tiktok", status: "not-configured" }, { platform: "youtube", status: "not-configured" });
+  if (!tiktokConfigured()) out.push({ platform: "tiktok", status: "not-configured" });
+  else {
+    try {
+      const t = await readTikTok(db);
+      const posts: Post[] = t.videos.map((v) => ({ id: v.id, text: `${v.title} ${v.description}`.trim(), url: v.url, metrics: { views: v.views, likes: v.likes, comments: v.comments, shares: v.shares, reach: null, avgWatchSec: null } }));
+      const res = await save("tiktok", posts, db);
+      res.followers = await saveFollowers("tiktok", t.followers, db);
+      out.push(res);
+    } catch (err) {
+      out.push({ platform: "tiktok", status: "failed", error: err instanceof Error ? err.message : "failed" });
+    }
+  }
+  if (!youtubeConfigured()) out.push({ platform: "youtube", status: "not-configured" });
+  else {
+    try {
+      const y = await readYouTube();
+      // the owner-only numbers are a separate read: if it fails the public numbers are still kept
+      let owner = new Map<string, YouTubeOwnerStats>();
+      let analyticsError: string | undefined;
+      if (youtubeAnalyticsConfigured()) {
+        try {
+          owner = await readYouTubeOwnerStats();
+        } catch (err) {
+          analyticsError = err instanceof Error ? err.message : "failed";
+        }
+      }
+      const posts: Post[] = y.videos.map((v) => {
+        const o = owner.get(v.id);
+        return {
+          id: v.id,
+          text: `${v.title} ${v.description}`.trim(),
+          url: v.url,
+          metrics: { views: v.views ?? o?.views ?? null, likes: v.likes, comments: v.comments, shares: o?.shares ?? null, reach: null, avgWatchSec: o?.avgWatchSec ?? null, retentionPct: o?.retentionPct ?? null },
+        };
+      });
+      const res = await save("youtube", posts, db);
+      res.followers = await saveFollowers("youtube", y.followers, db);
+      if (analyticsError) res.analyticsError = analyticsError;
+      out.push(res);
+    } catch (err) {
+      out.push({ platform: "youtube", status: "failed", error: err instanceof Error ? err.message : "failed" });
+    }
+  }
   const done = out.filter((r) => r.status === "synced");
   if (done.length) await logActivity("analytics.sync", `Analytics synced from ${done.map((r) => `${r.platform} (${r.matched} posts)`).join(", ")}`, {}, db);
   return out;
