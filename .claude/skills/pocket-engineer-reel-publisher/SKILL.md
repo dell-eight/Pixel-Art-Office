@@ -25,7 +25,7 @@ repost"), you may do the whole flow without asking again, **except** where this 
   fills completely with water and turns into a siphon — and falling water drags everything behind it."
   Never invent stats, brands or claims that are not in the plan's facts.
 - **Thumbnail (never skip, for posting AND scheduling):** every reel must go out with its dedicated thumbnail, not an auto-picked frame. Find it in
-  the film folder (`<film folder>\thumbnail.png`) or the sheet (column **Thumbnail Local Path**, Drive link in **Thumbnail**). If it does not exist yet,
+  the film folder (`<film folder>\thumbnail.png`) or the sheet (column **Thumb Local Path** `N`, Drive link in **Thumbnail** `K`). If it does not exist yet,
   make it first with the `lemo-thumbnail` skill (and fill both sheet columns). Do not post or schedule until the cover step below is done.
 - **Instagram cover is phone-only (the user's rule).** The Instagram reel cover can only be set in the Instagram phone app, so never try it on
   desktop. For every Instagram post or schedule, tell the user to set the cover on their phone and hand them what they need: the thumbnail's

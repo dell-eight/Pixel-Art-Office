@@ -11,13 +11,19 @@ To let it read the sheet, add this action to the same `doPost(e)` handler (insid
 if (body.action === 'rows') {
   const sh = SpreadsheetApp.getActive().getSheetByName('Content Schedule');
   const last = sh.getLastRow();
-  // data starts at row 8; columns A..O: Date, Slot, Video File, Topic, Hook, TikTok / IG / Facebook captions,
-  // Facebook, Instagram, TikTok status, Pinned Comment, Captions Ready, Notes, Local Path
-  const values = last >= 8 ? sh.getRange(8, 1, last - 7, 15).getDisplayValues() : [];
-  return json({ ok: true, rows: values.filter(r => r[3]).map(r => ({
-    date: r[0], slot: r[1], file: r[2], topic: r[3], hook: r[4],
-    tiktokCaption: r[5], igCaption: r[6], fbCaption: r[7],
-    facebook: r[8], instagram: r[9], tiktok: r[10], notes: r[13], localPath: r[14],
+  // data starts at row 8; clean 14-column layout A..N:
+  // A: Date | B: Slot | C: Topic | D: Hook / Shorts Title | E: Caption & Tags |
+  // F: Facebook | G: Instagram | H: TikTok | I: YouTube |
+  // J: Video | K: Thumbnail | L: Notes | M: Video Local Path | N: Thumb Local Path
+  const values = last >= 8 ? sh.getRange(8, 1, last - 7, 14).getDisplayValues() : [];
+  const formulas = last >= 8 ? sh.getRange(8, 1, last - 7, 14).getFormulas() : [];
+  const urlOf = (f, v) => (String(f || '').match(/HYPERLINK\(\s*"([^"]+)"/i) || [])[1] || v;
+  return json({ ok: true, rows: values.filter(r => r[2]).map((r, i) => ({
+    date: r[0], slot: r[1], topic: r[2], hook: r[3], caption: r[4],
+    tiktokCaption: r[4], igCaption: r[4], fbCaption: r[4],
+    facebook: r[5], instagram: r[6], tiktok: r[7], youtube: r[8],
+    file: urlOf(formulas[i][9], r[9]), thumbnail: urlOf(formulas[i][10], r[10]),
+    notes: r[11], localPath: r[12], thumbLocalPath: r[13],
   })) });
 }
 ```

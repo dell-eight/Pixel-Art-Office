@@ -465,16 +465,20 @@ export interface SheetRow {
   date?: string; // 2026-12-02
   slot?: string; // 9:00 AM
   file?: string;
+  thumbnail?: string;
   topic?: string;
   hook?: string;
+  caption?: string;
   tiktokCaption?: string;
   igCaption?: string;
   fbCaption?: string;
   facebook?: string; // Posted | Scheduled | Ready | ...
   instagram?: string;
   tiktok?: string;
+  youtube?: string;
   notes?: string;
   localPath?: string;
+  thumbLocalPath?: string;
 }
 
 /** "9:00 AM" / "2:00 PM" / "19:00" -> [hour, minute] */
@@ -517,10 +521,18 @@ export async function importSheetRows(rows: SheetRow[], db: PrismaClient = prism
     const post = readJson<{ caption?: string; hashtags?: string }>(path.join(filmsRoot(), v.folderName!, "post.json")) ?? {};
     let anyPublished = false;
 
+    const baseCaption = r.caption || r.fbCaption || r.igCaption || r.tiktokCaption || post.caption || "";
+    const ytCaption = baseCaption
+      ? /#shorts\b/i.test(baseCaption)
+        ? baseCaption
+        : `${baseCaption}\n#Shorts`
+      : "";
+
     for (const [key, status, caption] of [
-      ["facebook", r.facebook, r.fbCaption],
-      ["instagram", r.instagram, r.igCaption],
-      ["tiktok", r.tiktok, r.tiktokCaption],
+      ["facebook", r.facebook, r.fbCaption || baseCaption],
+      ["instagram", r.instagram, r.igCaption || baseCaption],
+      ["tiktok", r.tiktok, r.tiktokCaption || baseCaption],
+      ["youtube", r.youtube, ytCaption],
     ] as const) {
       const state = SHEET_STATUS[(status ?? "").trim().toLowerCase()];
       const platform = platforms.get(key);

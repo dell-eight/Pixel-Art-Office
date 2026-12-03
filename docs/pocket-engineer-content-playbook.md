@@ -22,8 +22,8 @@ present the choice with a one-line reason and go.
 ### Step 0 — Duplicate check against the content sheet (mandatory, before picking anything)
 Before choosing or even proposing a topic, read the content sheet
 https://docs.google.com/spreadsheets/d/1pMNY-OSZk2ZQ6lV9xXIo8lOWDxRV1MnUs-W7IWOLaaI/edit?gid=0
-(tab "Content Schedule", every row from row 8 down: column D **Topic**, column E **Hook**, column C **Video File**)
-with the Google Sheets tool (`get_values` on `Content Schedule!C8:E`). Also list the folders in
+(tab "Content Schedule", every row from row 8 down: column C **Topic**, column D **Hook / Shorts Title**, column J **Video**)
+with the Google Sheets tool (`get_values` on `Content Schedule!C8:D`). Also list the folders in
 `C:\PocketEngineer_Outputs\` for anything made but not logged yet.
 - A topic is a **duplicate** if the same object/machine is already in the sheet, whatever its status (Posted, Ready,
   Scheduled), even under different wording ("Refrigerator" = "How a fridge keeps food cold").
@@ -182,9 +182,9 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Hidden | Tape measure lock and return | 9 AM | "Why does a tape measure snap back?" | done 2026-12-02 (v2, sheet row 23, Sat 9 AM) |
 | Hidden | Garbage disposal grind ring | 9 AM | "Your garbage disposal has no blades." | done 2026-12-02 (Lemo film, Sat 12-05 2 PM, sheet row 28) |
 | Hidden | Door lock (pin tumbler) | 2 PM | "Your door lock can't read your key." | done 2026-12-03 (Lemo film, Sun 12-06 2 PM) |
-| Hidden | Zipper | 2 PM | "A zipper is a wedge that locks teeth." | |
-| Hidden | Mechanical pencil lead advance | 9 AM | "How does one click push out exactly this much lead?" | |
-| Secrets | Round manhole covers | 2 PM | "Why are manhole covers round?" | |
+| Hidden | Zipper | 2 PM | "A zipper is a wedge that locks teeth." | done 2026-12-03 (Lemo, Mon 12-07 2 PM) |
+| Hidden | Mechanical pencil lead advance | 9 AM | "How does one click push out exactly this much lead?" | done 2026-12-03 (Lemo, Thu 12-10 2 PM) |
+| Secrets | Round manhole covers | 2 PM | "Why are manhole covers round?" | done 2026-12-03 (Lemo, Wed 12-09 2 PM) |
 | Secrets | Tiny hole in airplane windows | 2 PM | "That tiny hole in the plane window has a job." | |
 | Secrets | Bridge expansion joints | 2 PM | "Bridges are built with gaps on purpose." | |
 | Secrets | Tethered bottle caps | 2 PM | "Why won't this cap come off anymore?" | |
@@ -192,20 +192,36 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Knows | Touchless soap dispenser | 9 AM | "How does it know your hand is there?" | |
 | Knows | Automatic faucet | 9 AM | "Why doesn't this faucet need a handle?" | |
 | Knows | Thermostat | 7 PM | "Your thermostat is just a switch with a target." | |
-| Knows | Motion-sensor light | 9 AM | "It doesn't see you. It feels your heat." | |
+| Knows | Motion-sensor light | 9 AM | "It doesn't see you. It feels your heat." | done 2026-12-03 (Lemo, Tue 12-08 9 AM) |
 | Knows | Washing machine water level | 7 PM | "Your washer measures water with air." | sequel only (washing machine in sheet) |
 | Magic | Hydraulic lift | 7 PM | "How does a small push lift a car?" | done (hydraulic jack, in sheet) |
 | Magic | Maglev train | 7 PM | "A train with no wheels touching the track." | |
-| Magic | Water tower | 2 PM | "Why do towns keep water up in the sky?" | |
-| Magic | Escalator steps | 7 PM | "Where do escalator steps go?" | |
-| Magic | Vending machine coil | 7 PM | "How does a vending machine know what you paid?" | |
+| Magic | Water tower | 2 PM | "Why do towns keep water up in the sky?" | planned Fri 12-11 2 PM |
+| Magic | Escalator steps | 7 PM | "Where do escalator steps go?" | done 2026-12-03 (Lemo, Tue 12-08 7 PM) |
+| Magic | Vending machine coil | 7 PM | "How does a vending machine know what you paid?" | done 2026-12-03 (Lemo, Wed 12-09 7 PM) |
 | Magic | Lava lamp convection | 2 PM | "There's no lava in a lava lamp." | done 2026-12-02 (Lemo, sheet row 27) |
 | Everyday | Pressure cooker (weighted valve, boiling point) | 7 PM | "Water can't boil hotter. Unless it's trapped." | done 2026-12-03 (Lemo, Sun 12-06 7 PM, Best storytelling) |
 | Magic | Clock escapement (pendulum + anchor) | 7 PM | "Clock gears want to run away." | done 2026-12-02 (sheet row 25, Sat 12-05 7 PM) |
+| Knows | Smoke detector (photoelectric) | 9 AM | "Your smoke alarm can't smell smoke." | done 2026-12-03 (Lemo, Mon 12-07 9 AM) |
+| Everyday | Induction cooktop | 7 PM | "This stove heats the pan, not itself." | done 2026-12-03 (Lemo, Mon 12-07 7 PM) |
+| Secrets | Domed soda can bottom | 2 PM | "Why isn't a soda can flat on the bottom?" | done 2026-12-03 (Lemo, Tue 12-08 2 PM) |
+| Everyday | Electric fan oscillation | 9 AM | "Your fan turns its head with the same motor." | done 2026-12-03 (Lemo, Wed 12-09 9 AM) |
+| Knows | Seatbelt locking retractor | 9 AM | "Pull it slowly, it gives. Yank it, it locks." | done 2026-12-03 (Lemo, Thu 12-10 9 AM) |
+| Knows | Tap-to-pay card | 7 PM | "Your bank card has no battery. So how does it talk?" | done 2026-12-03 (Lemo, Thu 12-10 7 PM) |
+| Secrets | Stapler anvil | 9 AM | "Your stapler has a hidden second setting." | planned Fri 12-11 9 AM |
+| Hidden | Quartz watch | 7 PM | "Your watch counts to 32,768 every second." | planned Fri 12-11 7 PM |
+| Everyday | Rice cooker auto shut-off | 9 AM | "Your rice cooker knows the water is gone. With a magnet." | planned Sat 12-12 9 AM |
+| Magic | Drinking bird toy | 2 PM | "This bird drinks forever. No battery." | planned Sat 12-12 2 PM |
+| Hidden | Sewing machine lockstitch | 7 PM | "How does a needle tie a knot with a thread it can't reach?" | planned Sat 12-12 7 PM |
+| Hidden | Can opener | 9 AM | "A can opener doesn't cut down. It pinches." | planned Sun 12-13 9 AM |
+| Secrets | Hydraulic door closer | 2 PM | "Why does this door never slam?" | planned Sun 12-13 2 PM |
+| Magic | Jet engine | 7 PM | "A jet engine doesn't push on the air. It throws it." | planned Sun 12-13 7 PM (Best storytelling) |
 
 Already in the sheet on 2026-12-01 (never repeat): espresso machine, toilet flush, electric kettle, combination lock,
 noise-cancelling headphones, refrigerator, washing machine, hydraulic jack, elevator, bicycle freewheel, ratchet wrench,
 ABS brakes, microwave turntable, thermos, retractable pen. The sheet is the source of truth; this list is only a reminder.
+
+Week of 2026-12-07 plan: `docs/pocket-engineer-week-2026-12-07.md`.
 
 Hook ideas are drafts: verify every claim during research before using it.
 

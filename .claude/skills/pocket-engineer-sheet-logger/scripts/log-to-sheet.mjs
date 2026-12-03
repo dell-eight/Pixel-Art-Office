@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import os from "node:os";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "../../../..");
@@ -26,9 +27,7 @@ const dryRun = args.includes("--dry-run");
 const wantHeaders = args.includes("--headers");
 const target = args.find((a) => !a.startsWith("--"));
 
-const PLATFORMS = "Facebook, Instagram, TikTok";
-const POST_SETTINGS =
-  "Reel + Story, Public, AI label ON, no added music (keep original audio), no extra captions (they are burned in), no hashtags beyond the caption's five.";
+const PLATFORMS = "Facebook, Instagram, TikTok, YouTube Shorts";
 
 const fail = (msg) => { console.error(`FAIL ${msg}`); process.exit(1); };
 const env = (k) => process.env[k] && process.env[k].trim();
@@ -65,6 +64,33 @@ function sameFile(a, b) {
   try { return fs.statSync(a).size === fs.statSync(b).size; } catch { return false; }
 }
 
+// Google Drive for Desktop keeps a local SQLite index of the synced files, with each file's real Drive ID once its upload
+// has finished. Reading it gives the link without the web app, whose own lookup searches the wrong Drive folder.
+// Matched on file name, parent folder name and size; IDs Drive has not assigned yet ("local…") are skipped.
+async function driveIndexes() {
+  const root = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Google", "DriveFS");
+  let dirs = [];
+  try { dirs = fs.readdirSync(root).filter((d) => /^[0-9]+$/.test(d)).map((d) => path.join(root, d, "metadata_sqlite_db")).filter((p) => fs.existsSync(p)); } catch { /* not installed */ }
+  return dirs;
+}
+async function driveIdFor(file) {
+  const { DatabaseSync } = await import("node:sqlite");
+  const name = path.basename(file), parent = path.basename(path.dirname(file)), size = fs.statSync(file).size;
+  for (const dbPath of await driveIndexes()) {
+    let db;
+    try {
+      db = new DatabaseSync(dbPath, { readOnly: true });
+      const hit = db.prepare(
+        `SELECT i.id FROM items i JOIN stable_parents sp ON sp.item_stable_id = i.stable_id JOIN items p ON p.stable_id = sp.parent_stable_id
+         WHERE i.local_title = ? AND p.local_title = ? AND i.file_size = ? AND i.trashed = 0 AND i.is_tombstone = 0 AND i.id NOT LIKE 'local%'
+         ORDER BY i.modified_date DESC LIMIT 1`).get(name, parent, size);
+      if (hit) return hit.id;
+    } catch { /* index busy or a different layout: try again on the next poll */ } finally { try { db?.close(); } catch { /* ignore */ } }
+  }
+  return null;
+}
+const fileLink = (id) => `https://drive.google.com/file/d/${id}/view`;
+
 async function main() {
   if (wantHeaders) {
     const out = await call("headers");
@@ -85,6 +111,7 @@ async function main() {
   // The Drive copy gets a readable, unique-per-title name; the original stays where it is.
   const fileName = `${safeName(post.title)}${path.extname(video).toLowerCase()}`;
   const { duration, format } = probe(video);
+  const thumbLocalPath = post.thumbnail ? path.resolve(path.dirname(postPath), post.thumbnail) : "";
   const row = {
     title: post.title,
     topic: post.topic || "",
@@ -95,9 +122,9 @@ async function main() {
     platforms: post.platforms || PLATFORMS,
     fileName,
     localPath: video,
+    thumbLocalPath,
     duration,
     format,
-    postSettings: POST_SETTINGS,
     createdAt: new Date().toLocaleString("sv-SE", { timeZone: "Asia/Manila" }).slice(0, 16),
     notes: post.notes || "",
   };
@@ -118,11 +145,12 @@ async function main() {
   if (sameFile(video, dest)) console.log(`Drive copy already there: ${dest}`);
   else { fs.copyFileSync(video, dest); console.log(`Copied to Drive folder: ${dest}`); }
 
+  let thDest = null;
   if (post.thumbnail) {
     const th = path.resolve(path.dirname(postPath), post.thumbnail);
     if (!fs.existsSync(th)) fail(`thumbnail not found: ${th}`);
     const thDir = path.join(driveDir, "Thumbnails"); fs.mkdirSync(thDir, { recursive: true });
-    const thDest = path.join(thDir, `${safeName(post.title)}-thumbnail.png`);
+    thDest = path.join(thDir, `${safeName(post.title)}-thumbnail.png`);
     if (!sameFile(th, thDest)) { fs.copyFileSync(th, thDest); console.log(`Copied thumbnail to Drive folder: ${thDest}`); }
     row.thumbnailFile = path.basename(thDest);
   }
@@ -130,17 +158,34 @@ async function main() {
   console.log(`${out.updated ? "Updated" : "Added"} sheet row ${out.rowNumber}, scheduled ${out.slot} (Asia/Manila).`);
   if (out.unmatched?.length) console.log(`Note: no sheet column for: ${out.unmatched.join(", ")} (left out).`);
 
-  let link = out.driveLink;
-  // Drive for Desktop uploads in the background; wait for it, then fill the link.
-  for (let i = 0; !link && i < 40; i++) {
-    if (i === 0) console.log("Waiting for Drive to finish uploading...");
-    await new Promise((r) => setTimeout(r, 30000));
-    const res = await call("link", { fileName });
-    link = res.driveLink;
-    if (!link && i === 0 && res.folderFiles) console.log(`(Drive folder as the script sees it: ${res.folderFiles.join(", ") || "empty"}${res.driveError ? `; error: ${res.driveError}` : ""})`);
+  // Drive for Desktop uploads in the background; wait until both files have their Drive IDs (usually under a minute).
+  let videoId = null, thumbId = null;
+  for (let i = 0; i < 60 && !(videoId && (thumbId || !thDest)); i++) {
+    if (i) await new Promise((r) => setTimeout(r, 10000));
+    else console.log("Waiting for Drive to finish uploading...");
+    videoId ||= await driveIdFor(dest);
+    if (thDest) thumbId ||= await driveIdFor(thDest);
   }
-  if (link) console.log(`Video link: ${link}`);
-  else console.log(`WARN Drive has not finished uploading after 20 min. The row says "syncing: ${fileName}". Re-run this command later to fill the link.`);
+  if (!videoId) {
+    console.log(`WARN Drive has not finished uploading after 10 min (or Drive for Desktop's index could not be read). Find the link in the Drive web UI and fill column J by hand.`);
+    return;
+  }
+  const videoUrl = fileLink(videoId);
+  const thumbUrl = thumbId ? fileLink(thumbId) : "";
+  console.log(`Video link: ${videoUrl}`);
+  if (thumbUrl) console.log(`Thumbnail link: ${thumbUrl}`);
+  else if (thDest) console.log("WARN thumbnail not uploaded yet; re-run later for its link.");
+
+  // Fill Video (J), Thumbnail (K), Video Local Path (M), and Thumb Local Path (N) directly via the webhook `link` action.
+  try {
+    await call("link", { rowNumber: out.rowNumber, fileName, videoUrl, thumbUrl, localPath: video, thumbLocalPath });
+    console.log(`Updated sheet row ${out.rowNumber} links (J/K/M/N).`);
+  } catch (e) {
+    console.log(`WARN webhook link update failed (${e.message || e}); fill cells manually using SHEET_CELLS below.`);
+  }
+  console.log("SHEET_CELLS " + JSON.stringify({
+    row: out.rowNumber, J: videoUrl, K: thumbUrl, M: video, N: thumbLocalPath,
+  }));
 }
 
 main().catch((e) => fail(e.stack || String(e)));

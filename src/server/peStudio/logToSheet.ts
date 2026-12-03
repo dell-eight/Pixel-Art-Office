@@ -11,9 +11,7 @@ import { filmsRoot, readJson, readStudioState, writeStudioState } from "./films"
  * again later (the button turns into "Fill link") to read the Drive link once Drive for Desktop has uploaded.
  */
 
-const PLATFORMS = "Facebook, Instagram, TikTok";
-const POST_SETTINGS =
-  "Reel + Story, Public, AI label ON, no added music (keep original audio), no extra captions (they are burned in), no hashtags beyond the caption's five.";
+const PLATFORMS = "Facebook, Instagram, TikTok, YouTube Shorts";
 
 export interface PostJson {
   title?: string;
@@ -151,9 +149,9 @@ export async function logFilm(filmDir: string, opts: LogOptions = {}): Promise<L
     platforms: plan.post.platforms || PLATFORMS,
     fileName: plan.fileName,
     localPath: plan.video,
+    thumbLocalPath: plan.thumbnail ?? "",
     duration,
     format,
-    postSettings: POST_SETTINGS,
     createdAt: (opts.now?.() ?? new Date()).toLocaleString("sv-SE", { timeZone: "Asia/Manila" }).slice(0, 16),
     notes: plan.post.notes || "",
   };
@@ -217,7 +215,7 @@ export async function logFilm(filmDir: string, opts: LogOptions = {}): Promise<L
 export async function fillLink(filmDir: string, opts: Pick<LogOptions, "sheet"> = {}): Promise<LogResult> {
   const state = readStudioState(filmDir);
   if (!state.logged) throw new LogError("This film has not been logged yet.");
-  const res = await callSheet("link", { fileName: state.logged.fileName }, opts.sheet);
+  const res = await callSheet("link", { fileName: state.logged.fileName, rowNumber: state.logged.rowNumber }, opts.sheet);
   const link = (res.driveLink as string | undefined) || null;
   if (link) writeStudioState(filmDir, { ...state, logged: { ...state.logged, driveLink: link } });
   return {
