@@ -19,6 +19,9 @@ export interface PlatformSyncResult {
   status: "synced" | "not-configured" | "failed";
   matched?: number;
   unmatched?: number;
+  /** today's follower total, when it could be read */
+  followers?: number | null;
+  followersError?: string;
   error?: string;
 }
 
@@ -120,25 +123,52 @@ async function save(platformKey: string, posts: Post[], db: PrismaClient): Promi
   return { platform: platformKey, status: "synced", matched, unmatched };
 }
 
+/** Today's follower total, from the Page / Instagram account itself. One row per platform and day, so a second sync the same day updates it. */
+async function saveFollowers(platformKey: string, count: number | null, db: PrismaClient): Promise<number | null> {
+  if (count == null) return null;
+  const platform = await db.platform.findFirst({ where: { key: platformKey } });
+  if (!platform) return null;
+  const date = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+  await db.followerCount.upsert({
+    where: { platformId_date: { platformId: platform.id, date } },
+    create: { platformId: platform.id, date, followers: count, source: "api" },
+    update: { followers: count, source: "api" },
+  });
+  return count;
+}
+
+async function followerTotal(kind: "facebook" | "instagram", id: string, token: string): Promise<number | null> {
+  const fields = kind === "facebook" ? "followers_count,fan_count" : "followers_count";
+  const r = await graph<{ followers_count?: number; fan_count?: number }>(`/${id}?fields=${fields}`, token);
+  return r.followers_count ?? r.fan_count ?? null;
+}
+
 /** Run every configured platform. Platforms without keys are reported as "not-configured", not as errors. */
 export async function syncAnalytics(db: PrismaClient = prisma): Promise<PlatformSyncResult[]> {
   const out: PlatformSyncResult[] = [];
   const pageId = process.env.PE_META_PAGE_ID?.trim();
   const token = process.env.PE_META_PAGE_TOKEN?.trim();
   const igId = process.env.PE_META_IG_USER_ID?.trim();
-  const run = async (platform: string, enabled: boolean, load: () => Promise<Post[]>) => {
+  const run = async (platform: "facebook" | "instagram", enabled: boolean, load: () => Promise<Post[]>, accountId?: string) => {
     if (!enabled) {
       out.push({ platform, status: "not-configured" });
       return;
     }
     try {
-      out.push(await save(platform, await load(), db));
+      const res = await save(platform, await load(), db);
+      // followers are a separate read: if it fails the post numbers above are still kept
+      try {
+        res.followers = await saveFollowers(platform, await followerTotal(platform, accountId!, token!), db);
+      } catch (err) {
+        res.followersError = err instanceof Error ? err.message : "failed";
+      }
+      out.push(res);
     } catch (err) {
       out.push({ platform, status: "failed", error: err instanceof Error ? err.message : "failed" });
     }
   };
-  await run("facebook", !!(pageId && token), () => facebookPosts(pageId!, token!));
-  await run("instagram", !!(igId && token), () => instagramPosts(igId!, token!));
+  await run("facebook", !!(pageId && token), () => facebookPosts(pageId!, token!), pageId);
+  await run("instagram", !!(igId && token), () => instagramPosts(igId!, token!), igId);
   out.push({ platform: "tiktok", status: "not-configured" }, { platform: "youtube", status: "not-configured" });
   const done = out.filter((r) => r.status === "synced");
   if (done.length) await logActivity("analytics.sync", `Analytics synced from ${done.map((r) => `${r.platform} (${r.matched} posts)`).join(", ")}`, {}, db);

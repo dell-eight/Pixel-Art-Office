@@ -232,8 +232,24 @@ export async function analyticsSummary(db: PrismaClient = prisma, platformKey?: 
     .map((p) => ({ key: p.key, name: p.name, points: followers.filter((f) => f.platformId === p.id).map((f) => ({ date: f.date, followers: f.followers, source: f.source })) }))
     .filter((p) => p.points.length > 0);
 
+  // newest follower count per platform, and the one before it (the change is "since the previous check")
+  const followersNow = platforms
+    .map((p) => {
+      const pts = followers.filter((f) => f.platformId === p.id);
+      const last = pts[pts.length - 1];
+      const prev = pts.length > 1 ? pts[pts.length - 2] : null;
+      return last ? { key: p.key, name: p.name, followers: last.followers, change: prev ? last.followers - prev.followers : null, asOf: last.date, source: last.source } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+  const followerSummary = {
+    total: followersNow.length ? followersNow.reduce((a, x) => a + x.followers, 0) : null,
+    change: followersNow.length && followersNow.every((x) => x.change !== null) ? followersNow.reduce((a, x) => a + (x.change ?? 0), 0) : null,
+    byPlatform: followersNow,
+  };
+
   return toPlain({
     timezone: tz,
+    followersNow: followerSummary,
     hasData: snaps.length > 0,
     sources,
     totals: sumSnaps(latest),

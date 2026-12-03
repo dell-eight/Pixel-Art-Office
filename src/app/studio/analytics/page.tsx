@@ -17,6 +17,7 @@ interface Totals {
 }
 interface Summary {
   hasData: boolean;
+  followersNow?: { total: number | null; change: number | null; byPlatform: { key: string; name: string; followers: number; change: number | null }[] };
   sources: { manual: number; imported: number; api?: number };
   totals: Totals;
   best: (Totals & { id: string; title: string; category: string })[];
@@ -121,13 +122,13 @@ export default function AnalyticsPage() {
   const [syncing, setSyncing] = useState(false);
   const syncPlatforms = async () => {
     setSyncing(true);
-    const r = await api<{ platforms: { platform: string; status: string; matched?: number; unmatched?: number; error?: string }[] }>("/api/studio/analytics/sync", { body: {} });
+    const r = await api<{ platforms: { platform: string; status: string; matched?: number; unmatched?: number; followers?: number | null; error?: string }[] }>("/api/studio/analytics/sync", { body: {} });
     setSyncing(false);
     if (!r.ok) return toast("error", errorText(r));
     const done = r.data.platforms.filter((p) => p.status === "synced");
     const failed = r.data.platforms.filter((p) => p.status === "failed");
     if (failed.length) toast("error", failed.map((p) => `${p.platform}: ${p.error}`).join("; "));
-    else if (done.length) toast("ok", `Synced ${done.map((p) => `${p.platform} (${p.matched} posts)`).join(", ")}`);
+    else if (done.length) toast("ok", `Synced ${done.map((p) => `${p.platform} (${p.matched} posts${p.followers != null ? `, ${fmtNum(p.followers)} followers` : ""})`).join(", ")}`);
     else toast("info", "No platform is connected yet");
     reload();
   };
@@ -243,7 +244,7 @@ export default function AnalyticsPage() {
           </button>
         ))}
       </div>
-      {tab && !soon && HOW[tab] && <p className="text-xs text-[var(--pe-muted)] mb-3">{HOW[tab]}</p>}
+      {tab && !soon && HOW[tab] && <p className="text-xs text-[var(--pe-muted)] mb-3">{HOW[tab]}{tab !== "tiktok" ? " Follower totals are saved once a day, so growth builds up from the first sync." : ""}</p>}
       {soon ? (
         <Panel>
           <Empty icon="smart_display" title="YouTube analytics: coming soon" text="YouTube Shorts is planned but not connected yet. Nothing is posted there and no numbers are collected. This tab will fill in once the connection is built." />
@@ -276,7 +277,17 @@ export default function AnalyticsPage() {
             <Chip tone="green">{d.sources.api ?? 0} synced from the platform</Chip>
             <span>Each video and platform counts once, with its newest report (numbers are running totals).</span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-5 xl:grid-cols-9 gap-2">
+            <Stat
+              label="Followers"
+              value={d.followersNow?.total == null ? "–" : fmtNum(d.followersNow.total)}
+              tone="blue"
+              hint={
+                d.followersNow?.total == null
+                  ? "Press Sync platforms, or add a count with Followers"
+                  : [d.followersNow.change == null ? null : `${d.followersNow.change >= 0 ? "+" : ""}${d.followersNow.change} since the last check`, !tab && d.followersNow.byPlatform.length > 1 ? d.followersNow.byPlatform.map((p) => `${p.name.split(" ")[0]} ${fmtNum(p.followers)}`).join(" · ") : null].filter(Boolean).join(" · ") || undefined
+              }
+            />
             <Stat label="Views" value={fmtNum(d.totals.views)} tone="orange" />
             <Stat label="Likes" value={fmtNum(d.totals.likes)} />
             <Stat label="Comments" value={fmtNum(d.totals.comments)} />
