@@ -8,7 +8,7 @@ You are uploading YouTube Shorts for the **Pocket Engineer** channel (`@PocketEn
 
 ## Sources
 - Plan: `C:\Repo\Pixel-Art-Office\docs\youtube-shorts-backlog-schedule.md` (21 rows: sheet row, film, action, date elsewhere, local video path). All files exist.
-- Sheet: Google Sheet `1pMNY-OSZk2ZQ6lV9xXIo8lOWDxRV1MnUs-W7IWOLaaI`, tab "Content Schedule", data from row 8. Columns: A Date, B Slot, C Topic, **D Hook / Shorts Title**, **E Caption & Tags**, F Facebook, G Instagram, H TikTok, **I YouTube (status)**, J Video, K Thumbnail, L Notes, M Video Local Path, N Thumb Local Path.
+- Sheet: Google Sheet `PE_SHEET_ID` (in `.env`), tab "Content Schedule", data from row 8. Columns: A Date, B Slot, C Topic, **D Hook / Shorts Title**, **E Caption & Tags**, F Facebook, G Instagram, H TikTok, **I YouTube (status)**, J Video, K Thumbnail, L Notes, M Video Local Path, N Thumb Local Path.
 - Thumbnail for each film: `thumbnail.png` in the same folder as its video (also column N).
 
 ## What to do

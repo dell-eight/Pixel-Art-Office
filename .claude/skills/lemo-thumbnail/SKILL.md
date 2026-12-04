@@ -43,7 +43,7 @@ the whole object live inside y 300-1620**; the strips above and below are calm c
 6. **Hand off.** Put `"thumbnail": "thumbnail.png"` in `post.json`; `pocket-engineer-sheet-logger/scripts/log-to-sheet.mjs` copies it to
    `<PE_DRIVE_DIR>\Thumbnails\<title>-thumbnail.png`. When Drive has synced, get the file's id from the Drive folder
    `1RvqdIhfz7MmXmRfPS9QUaToFcn7cq7l5` (or from `log-to-sheet.mjs`'s automatic Drive index lookup) and ensure `=HYPERLINK("https://drive.google.com/file/d/<id>/view","🖼 Cover")` is in the row's
-   **Thumbnail** column (K) and the local file path (`<film folder>\thumbnail.png`) is in the **Thumb Local Path** column (N) of sheet `1pMNY-OSZk2ZQ6lV9xXIo8lOWDxRV1MnUs-W7IWOLaaI`, tab "Content Schedule".
+   **Thumbnail** column (K) and the local file path (`<film folder>\thumbnail.png`) is in the **Thumb Local Path** column (N) of sheet `PE_SHEET_ID` (in `.env`), tab "Content Schedule".
    Also ensure the video itself is linked in the **Video** column (J) as `=HYPERLINK("https://drive.google.com/file/d/<video id>/view","▶ Video")` and its local `.mp4` path is in **Video Local Path** (M) (`log-to-sheet.mjs` now fills J/K/M/N automatically via the `link` webhook action).
    If `G:` isn't mounted, start `C:\Program Files\Google\Drive File Stream\<version>\GoogleDriveFS.exe`. Never post or publish.
 

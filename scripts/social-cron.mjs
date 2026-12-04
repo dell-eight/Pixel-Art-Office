@@ -26,7 +26,6 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
-const SHEET_ID = "1pMNY-OSZk2ZQ6lV9xXIo8lOWDxRV1MnUs-W7IWOLaaI";
 
 function loadEnv(filePath) {
   const map = { ...process.env };
@@ -171,6 +170,8 @@ async function updateSheetStatus(env, rowNum, platform, status = "Posted") {
 async function main() {
   const args = parseArgs(process.argv);
   const env = loadEnv(path.join(repoRoot, ".env"));
+  const SHEET_ID = env.PE_SHEET_ID;
+  if (!SHEET_ID) throw new Error("PE_SHEET_ID is not set (the Google Sheet id of the content planner; see .env.example)");
   const manila = getManilaNow();
   const targetDate = args.date || manila.date;
   const targetSlot = args.slot || manila.slot;

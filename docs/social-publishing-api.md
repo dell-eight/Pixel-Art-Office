@@ -21,7 +21,7 @@
 ## 3. Automated 3x/Day Cloud Scheduler (GitHub Actions)
 - **Workflow:** [`.github/workflows/social-schedule.yml`](../.github/workflows/social-schedule.yml) (runs on `0 1 * * *`, `0 6 * * *`, `0 11 * * *` UTC = **9:00 AM**, **2:00 PM**, **7:00 PM PHT** daily, even when the local PC is turned off).
 - **Orchestrator:** [`scripts/social-cron.mjs`](../scripts/social-cron.mjs):
-  1. Exports live Google Sheet CSV + XLSX (`1pMNY-OSZk2ZQ6lV9xXIo8lOWDxRV1MnUs-W7IWOLaaI`) to read `Date` (`A`), `Slot` (`B`), `Topic` (`C`), `Title` (`D`), `Caption` (`E`), statuses (`F–I`), and Drive IDs (`J`, `K`).
+  1. Exports live Google Sheet CSV + XLSX (`PE_SHEET_ID` (in `.env`)) to read `Date` (`A`), `Slot` (`B`), `Topic` (`C`), `Title` (`D`), `Caption` (`E`), statuses (`F–I`), and Drive IDs (`J`, `K`).
   2. Matches strictly on today's `Asia/Manila` `Date` + nearest `Slot` (`±90 min`).
   3. **Safe status rules:**
      - **Instagram (`G`):** Publishes when `Ready` or `Scheduled` (skips if hook is already live on IG).

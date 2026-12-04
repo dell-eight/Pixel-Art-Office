@@ -31,7 +31,7 @@ to reveal what is going on inside everyday objects that people rarely think abou
 
 ### Step 0 — Duplicate check against the content sheet (mandatory, before picking anything)
 Before choosing or even proposing a topic, read the content sheet
-https://docs.google.com/spreadsheets/d/1pMNY-OSZk2ZQ6lV9xXIo8lOWDxRV1MnUs-W7IWOLaaI/edit?gid=0
+(the Google Sheet whose id is `PE_SHEET_ID` in `.env`)
 (tab "Content Schedule", every row from row 8 down: column C **Topic**, column D **Hook / Shorts Title**, column J **Video**)
 with the Google Sheets tool (`get_values` on `Content Schedule!C8:D`). Also list the folders in
 `C:\PocketEngineer_Outputs\` for anything made but not logged yet.

@@ -44,6 +44,7 @@ jobs:
           PE_TIKTOK_REFRESH_TOKEN: ${{ secrets.PE_TIKTOK_REFRESH_TOKEN }}
           PE_SHEET_WEBHOOK_URL: ${{ secrets.PE_SHEET_WEBHOOK_URL }}
           PE_SHEET_SECRET: ${{ secrets.PE_SHEET_SECRET }}
+          PE_SHEET_ID: ${{ secrets.PE_SHEET_ID }}
           ENABLE_TIKTOK: ${{ secrets.ENABLE_TIKTOK }}
         run: |
           ARGS=""
