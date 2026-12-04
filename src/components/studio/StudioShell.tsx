@@ -163,8 +163,8 @@ export function StudioShell({ studioName, children }: { studioName: string; chil
     <ToastProvider>
       <div className="min-h-screen lg:grid lg:grid-cols-[14rem_1fr]">
         <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 px-3 py-2 bg-[var(--pe-navy-2)] border-b-2 border-[var(--pe-line)]">
-          <Link href="/studio" className="font-bold truncate">
-            <span className="text-[var(--pe-orange)]">▮</span> {studioName}
+          <Link href="/studio" className="font-bold text-xl truncate">
+            <span className="inline-flex items-center gap-2"><span className="h-14 w-14 shrink-0 overflow-hidden rounded-full"><img src="/assets/pe-logo.webp" alt="" className="h-full w-full scale-[1.18] object-cover" /></span>{studioName}</span>
           </Link>
           <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Menu" className="rounded border-2 border-[var(--pe-line)] p-1">
             <span className="material-symbols-outlined">{open ? "close" : "menu"}</span>
@@ -184,7 +184,7 @@ export function StudioShell({ studioName, children }: { studioName: string; chil
             >
               <div className="mb-2 flex items-center justify-between gap-2 px-1">
                 <span className="font-bold truncate">
-                  <span className="text-[var(--pe-orange)]">▮</span> {studioName}
+                  <span className="inline-flex items-center gap-2"><span className="h-12 w-12 shrink-0 overflow-hidden rounded-full"><img src="/assets/pe-logo.webp" alt="" className="h-full w-full scale-[1.18] object-cover" /></span>{studioName}</span>
                 </span>
                 <button onClick={() => setOpen(false)} aria-label="Close menu" className="rounded border-2 border-[var(--pe-line)] p-1">
                   <span className="material-symbols-outlined">close</span>

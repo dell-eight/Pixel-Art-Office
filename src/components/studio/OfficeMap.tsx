@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import React, { useEffect, useRef, useState } from "react";
-import { CELL_H, CELL_W, cellOrigin, createSim, drawOffice, H, stepSim, think, visit, W, type Dept, type Sim } from "@/components/studio/officeArt";
+import { CELL_H, CELL_W, cellOrigin, createSim, drawOffice, H, PLATE, stepSim, think, visit, W, type Dept, type Sim } from "@/components/studio/officeArt";
 import { RUN_STAGE_INFO, type StudioRunEvent } from "@/shared/peStudio";
 import { DEPT_INFO, DEPTS, type DeptId } from "@/shared/studio/model";
 
@@ -96,8 +96,24 @@ export function OfficeMap({ counts, reduceMotion = false }: { counts: Partial<Re
   }, [counts, hover]);
 
   return (
-    <div className="relative w-full select-none" style={{ aspectRatio: `${W} / ${H}` }}>
+    <div className="relative w-full select-none" style={{ aspectRatio: `${W} / ${H}`, containerType: "inline-size" }}>
       <canvas ref={ref} width={W} height={H} className="pe-pixel w-full h-full block rounded border-2 border-[var(--pe-line)]" role="img" aria-label="The Pocket Engineer studio floor with nine departments" />
+      {/* desk name tags: real text (the pixel font was too small to read) */}
+      {DEPTS.map((dept, i) => {
+        const n = counts[dept] ?? 0;
+        const [x, y] = cellOrigin(i);
+        return (
+          <div
+            key={`tag-${dept}`}
+            aria-hidden
+            className="pointer-events-none absolute flex items-stretch overflow-hidden rounded-[3px] border border-[var(--pe-orange)] bg-[var(--pe-navy)] font-bold leading-none tracking-wide text-white shadow"
+            style={{ left: `${((x + 2) / W) * 100}%`, top: `${((y - 9) / H) * 100}%`, fontSize: "max(9px, 1.8cqw)" }}
+          >
+            <span className={`px-[0.45em] py-[0.3em] ${hover === dept ? "text-[var(--pe-orange)]" : ""}`}>{PLATE[dept]}</span>
+            {n > 0 && <span className="bg-[var(--pe-orange)] px-[0.45em] py-[0.3em]">{Math.min(n, 99)}</span>}
+          </div>
+        );
+      })}
       {DEPTS.map((dept, i) => {
         const n = counts[dept] ?? 0;
         return (

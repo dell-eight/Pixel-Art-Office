@@ -17,7 +17,7 @@ export const CELL_W = 84;
 export const CELL_H = 58;
 export const cellOrigin = (i: number): [number, number] => [132 + (i % 3) * 84, 56 + Math.floor(i / 3) * 61];
 
-const PLATE: Record<Dept, string> = {
+export const PLATE: Record<Dept, string> = {
   director: "DIRECTOR",
   research: "RESEARCH",
   script: "SCRIPTS",
@@ -249,7 +249,7 @@ function worker(look: Look, frame: number): Layer {
 }
 
 // ---------------------------------------------------------------- the building shell
-function shell(fb: Layer, f: number) {
+function shell(fb: Layer, f: number, t: number) {
   fb.rect(0, 0, W, 52, C.wall);
   fb.dither(0, 0, W, 52, C.wall, C.navy3, 4);
 
@@ -274,9 +274,11 @@ function shell(fb: Layer, f: number) {
         if (rnd(n * 101 + x * 7 + wy * 13 + wx + (f >> 1)) > 0.78) fb.set(x0 + x + wx, wy, C.amber);
       }
     }
-    const cx = x0 + ((n * 13 + f * 3) % (paneW - 8));
+    const cx = x0 + ((n * 13 + t) % (paneW - 8)); // clouds drift slowly across the glass
     fb.rect(cx, 9 + (n % 3) * 4, 7, 1, C.white);
     fb.rect(cx + 1, 10 + (n % 3) * 4, 5, 1, C.sky3);
+    // a red aircraft beacon blinking on a rooftop
+    if (((t >> 1) + n) % 3 === 0) fb.set(x0 + 16 + (n % 3) * 8, 45 - (6 + Math.floor(rnd(n * 31 + 16 + (n % 3) * 8 + 9) * 14)) - 1, C.red);
     fb.rect(x0 + (paneW >> 1), 5, 1, 40, C.ink);
     fb.rect(x0, 24, paneW, 1, C.ink);
     for (let g = 0; g < 8; g++) fb.set(x0 + 2 + g, 6 + g, C.sky3);
@@ -288,9 +290,15 @@ function shell(fb: Layer, f: number) {
   // wall clock between two windows
   fb.disc(192, 7, 6, C.ink);
   fb.disc(192, 7, 5, C.white);
-  const a = (f / 4) * Math.PI * 2;
-  fb.set(192 + Math.round(Math.sin(a) * 3), 7 - Math.round(Math.cos(a) * 3), C.ink);
-  fb.rect(192, 4, 1, 4, C.ink);
+  // the hands show the real time
+  const now = new Date();
+  const hand = (turns: number, len: number) => {
+    const a = turns * Math.PI * 2;
+    for (let k = 1; k <= len; k++) fb.set(192 + Math.round(Math.sin(a) * k), 7 - Math.round(Math.cos(a) * k), C.ink);
+  };
+  hand(((now.getHours() % 12) + now.getMinutes() / 60) / 12, 2);
+  hand(now.getMinutes() / 60, 4);
+  fb.set(192, 7, C.red);
 
   // EXIT sign
   fb.rect(354, 1, 22, 9, C.ink);
@@ -329,7 +337,7 @@ function plant(L: Layer, x: number, y: number, f: number) {
   L.disc(x + 3, y + 2, 4, C.green);
   L.set(x + 7 + (f & 1), y, C.green);
 }
-function lounge(fb: Layer, f: number) {
+function lounge(fb: Layer, f: number, t: number) {
   const L = new Layer(128, 184);
   // rug
   L.rect(14, 24, 84, 62, C.rugD);
@@ -359,6 +367,18 @@ function lounge(fb: Layer, f: number) {
   });
   L.rect(100, 124, 2, 8, C.slate);
   L.rect(94, 132, 14, 2, C.slate);
+  // a cat asleep on the rug: it breathes, flicks its tail and dreams
+  const br = (t >> 1) & 1;
+  const tail = (t >> 2) & 1;
+  L.rect(80, 48 - br, 10, 4 + br, C.orangeL);
+  L.rect(80, 48 - br, 10, 1, C.amber);
+  L.rect(90, 47, 4, 4, C.orangeL);
+  L.set(90, 46, C.orangeD);
+  L.set(93, 46, C.orangeD);
+  L.set(92, 49, C.ink);
+  L.set(79 - tail, 51, C.orangeD);
+  L.set(78 - tail, 50 + tail, C.orangeD);
+  if (t % 8 < 5) L.text("Z", 94 + (t % 4), 40 - (t % 8), C.white);
   plant(L, 2, 18, f);
   plant(L, 2, 96, f + 1);
   // coat stand
@@ -381,7 +401,8 @@ function lounge(fb: Layer, f: number) {
   L.rect(32, 144, 12, 10, C.slate);
   L.rect(32, 144, 12, 2, C.muted);
   L.rect(36, 150, 4, 3, C.orange);
-  if (f & 1) L.set(38, 148, C.white);
+  // steam curls up from the coffee machine
+  for (let k = 0; k < 4; k++) L.set(38 + Math.round(Math.sin((t + k * 2) * 0.9)), 143 - ((t + k * 2) % 8), k < 2 ? C.white : C.muted);
   L.rect(52, 150, 6, 4, C.paper);
   L.rect(62, 146, 10, 8, C.ink);
   L.rect(64, 148, 6, 4, C.blueD);
@@ -399,7 +420,7 @@ function lounge(fb: Layer, f: number) {
 }
 
 // ---------------------------------------------------------------- one desk
-function desk(fb: Layer, dept: Dept, i: number, frame: number, count: number, hover: boolean, away: boolean) {
+function desk(fb: Layer, dept: Dept, i: number, frame: number, _count: number, hover: boolean, away: boolean) {
   const [ox, oy] = cellOrigin(i);
   const L = new Layer(CELL_W, CELL_H);
   const f = frame & 3;
@@ -441,21 +462,6 @@ function desk(fb: Layer, dept: Dept, i: number, frame: number, count: number, ho
 
   fb.blit(L.outlined(C.ink), ox, oy);
 
-  // name tag over the desk and the alert badge (the UI is part of the world)
-  const label = PLATE[dept];
-  const pw = label.length * 4 + 3;
-  const px = ox + Math.max(0, 24 - (pw >> 1));
-  const py = oy - 5;
-  fb.rect(px, py, pw, 7, C.ink);
-  fb.box(px, py, pw, 7, hover ? C.orange : C.orangeD);
-  fb.text(label, px + 2, py + 1, hover ? C.orangeL : C.white);
-  if (count > 0) {
-    const t = String(Math.min(count, 99));
-    const bw = t.length * 4 + 3;
-    fb.rect(px + pw, py, bw, 7, C.ink);
-    fb.rect(px + pw, py + 1, bw - 1, 5, C.orange);
-    fb.text(t, px + pw + 1, py + 1, C.white);
-  }
 
   if (hover) {
     fb.box(ox - 2, oy - 7, CELL_W - 1, CELL_H + 7, C.orange);
@@ -611,8 +617,8 @@ const IMG: { data: ImageData | null } = { data: null };
 export function renderFrame(frame: number, opts: OfficeOptions = {}): Layer {
   const fb = new Layer(W, H);
   const f = frame & 3;
-  shell(fb, f);
-  lounge(fb, f);
+  shell(fb, f, frame);
+  lounge(fb, f, frame);
   const sim = opts.sim;
   ORDER.forEach((d, i) => desk(fb, d, i, frame, opts.counts?.[d] ?? 0, opts.hover === d, !!sim?.actors[d].away));
   if (sim) drawPeople(fb, sim);
