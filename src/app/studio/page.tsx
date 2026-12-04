@@ -33,7 +33,7 @@ export default function StudioHome() {
     <>
       <PageHeader
         title="Studio floor"
-        icon="apartment"
+        logo="/assets/pe-logo.webp"
         sub="Click a desk to open its module. Orange badges are things waiting for you."
         actions={
           <Link href="/studio/ideas">

@@ -210,17 +210,10 @@ export default function AnalyticsPage() {
       <PageHeader
         title="Analytics center"
         icon="monitoring"
-        sub="Only numbers you entered or imported. Each record says which."
         actions={
           <>
             <Button variant="secondary" icon="sync" onClick={syncPlatforms} disabled={syncing}>
               {syncing ? "Syncing…" : "Sync platforms"}
-            </Button>
-            <Button icon="add" onClick={() => open("numbers")}>
-              Add numbers
-            </Button>
-            <Button variant="secondary" icon="group" onClick={() => open("followers")}>
-              Followers
             </Button>
             <Button variant="secondary" icon="upload_file" onClick={() => open("import")}>
               Import CSV
@@ -268,8 +261,6 @@ export default function AnalyticsPage() {
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2 text-xs text-[var(--pe-muted)]">
-            <Chip tone="amber">{d.sources.manual} manual records</Chip>
-            <Chip tone="blue">{d.sources.imported} imported records</Chip>
             <Chip tone="green">{d.sources.api ?? 0} synced from the platform</Chip>
             <span>Each video and platform counts once, with its newest report (numbers are running totals).</span>
           </div>

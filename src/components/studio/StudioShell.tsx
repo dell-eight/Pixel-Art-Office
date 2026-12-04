@@ -123,6 +123,12 @@ function SyncButton() {
 export function StudioShell({ studioName, children }: { studioName: string; children: React.ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
   const active = (n: (typeof NAV)[number]) => ("exact" in n && n.exact ? path === n.href : path === n.href || path.startsWith(`${n.href}/`));
 
   const links = (
@@ -164,7 +170,30 @@ export function StudioShell({ studioName, children }: { studioName: string; chil
             <span className="material-symbols-outlined">{open ? "close" : "menu"}</span>
           </button>
         </header>
-        {open && <div className="lg:hidden p-3 bg-[var(--pe-navy-2)] border-b-2 border-[var(--pe-line)]">{links}</div>}
+        {open && (
+          <div
+            className="lg:hidden fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-16 backdrop-blur-sm"
+            onClick={() => setOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Studio menu"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm max-h-full overflow-y-auto rounded-lg border-2 border-[var(--pe-orange)] bg-[var(--pe-navy-2)] p-3 shadow-2xl"
+            >
+              <div className="mb-2 flex items-center justify-between gap-2 px-1">
+                <span className="font-bold truncate">
+                  <span className="text-[var(--pe-orange)]">▮</span> {studioName}
+                </span>
+                <button onClick={() => setOpen(false)} aria-label="Close menu" className="rounded border-2 border-[var(--pe-line)] p-1">
+                  <span className="material-symbols-outlined">close</span>
+                </button>
+              </div>
+              {links}
+            </div>
+          </div>
+        )}
         <aside className="hidden lg:flex flex-col gap-4 p-3 border-r-2 border-[var(--pe-line)] bg-[var(--pe-navy-2)] sticky top-0 h-screen overflow-y-auto">
           <Link href="/studio" className="px-1 pt-1">
             <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--pe-orange)]">Pocket Engineer</div>

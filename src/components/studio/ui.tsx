@@ -110,12 +110,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
 // ---------------------------------------------------------------- layout pieces
 
-export function PageHeader({ title, sub, actions, icon }: { title: string; sub?: string; actions?: React.ReactNode; icon?: string }) {
+export function PageHeader({ title, sub, actions, icon, logo }: { title: string; sub?: string; actions?: React.ReactNode; icon?: string; logo?: string }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
       <div className="min-w-0">
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
-          {icon && <span className="material-symbols-outlined text-[var(--pe-orange)]">{icon}</span>}
+          {logo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <span className="h-14 w-14 shrink-0 overflow-hidden rounded-full">
+              <img src={logo} alt="" className="h-full w-full scale-[1.18] object-cover" />
+            </span>
+          )}
+          {!logo && icon && <span className="material-symbols-outlined text-[var(--pe-orange)]">{icon}</span>}
           {title}
         </h1>
         {sub && <p className="text-sm text-[var(--pe-muted)] mt-0.5">{sub}</p>}
