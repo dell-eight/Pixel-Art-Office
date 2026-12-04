@@ -31,11 +31,11 @@ the whole object live inside y 300-1620**; the strips above and below are calm c
    `node reel-thumb.mjs "<film folder>" --probe "<out dir>" 2 5 8 11 14 17 20 23 26 29 32 36`
    then tile them with ffmpeg and look. Choose a time `t` where the cutaway and the key part show clearly, there is **no orange part-label
    pill** (pills are shapes, they can't be muted) and no dissolve or wipe.
-3. **Write the opts** `scripts/opts/<name>.json`: `{ "t", "zoom", "dx", "dy", "glow"?, "words":[...], "orange":<index> }`.
+3. **Write the opts** `C:\PocketEngineer_Outputs\thumbnail-opts\<name>.json` (never in the repo): `{ "t", "zoom", "dx", "dy", "glow"?, "words":[...], "orange":<index> }`.
    `zoom` <1 fits tall or wide machines; `dy` > 0 pushes the subject down below the title; `dx` < 0 moves it left, > 0 right.
    Keep the whole object inside the grid-safe band (y ~720-1600, below the title); expect `zoom` around 0.6-0.8 and `dy` around +250-300.
    `titleY` (default 330) moves the title; never set it below 300.
-4. **Render** `node reel-thumb.mjs "<film folder>" scripts/opts/<name>.json` -> `<film folder>\thumbnail.png`. View it, then check the
+4. **Render** `node reel-thumb.mjs "<film folder>" "C:\PocketEngineer_Outputs\thumbnail-opts\<name>.json"` -> `<film folder>\thumbnail.png`. View it, then check the
    grid crops side by side and confirm the whole title and object show in all three:
    `ffmpeg -i thumbnail.png -filter_complex "[0]split=3[a][b][c];[a]scale=540:960[f];[b]crop=1080:1440:0:240,scale=540:720,pad=540:960:0:120:gray[g];[c]crop=1080:1350:0:285,scale=540:675,pad=540:960:0:142:gray[h];[f][g][h]hstack=3" crops.png`
 5. **Check** the guide's quality checklist: object recognizable, cutaway clear, key part easy to find, orange and blue have a purpose,
