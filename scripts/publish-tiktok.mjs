@@ -25,14 +25,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 
 function loadEnv(filePath) {
-  if (!fs.existsSync(filePath)) {
-    throw new Error(`.env not found at ${filePath}`);
-  }
-  const map = {};
-  for (const line of fs.readFileSync(filePath, "utf8").split(/\r?\n/)) {
-    const m = line.match(/^\s*([^#=]+?)\s*=\s*(.*)\s*$/);
-    if (m) {
-      map[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  const map = { ...process.env };
+  if (fs.existsSync(filePath)) {
+    for (const line of fs.readFileSync(filePath, "utf8").split(/\r?\n/)) {
+      const m = line.match(/^\s*([^#=]+?)\s*=\s*(.*)\s*$/);
+      if (m) {
+        map[m[1]] = m[2].replace(/^["']|["']$/g, "");
+      }
     }
   }
   return map;

@@ -1,4 +1,4 @@
-name: Pocket Engineer Instagram Reels Schedule
+name: Pocket Engineer 3x Daily Social Scheduler
 
 on:
   schedule:
@@ -14,23 +14,37 @@ on:
       slot:
         description: "Optional slot override (9:00 AM | 2:00 PM | 7:00 PM)"
         required: false
+      platforms:
+        description: "Comma-separated platforms (default: ig,fb,yt)"
+        required: false
+        default: "ig,fb,yt"
       dry_run:
         description: "Dry run (true/false)"
         required: false
         default: "false"
 
 jobs:
-  publish-instagram-reel:
+  publish-slot:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Publish scheduled Instagram Reel
+      - name: Run 3x daily social scheduler
         env:
           PE_META_IG_USER_ID: ${{ secrets.PE_META_IG_USER_ID }}
+          PE_META_PAGE_ID: ${{ secrets.PE_META_PAGE_ID }}
           PE_META_PAGE_TOKEN: ${{ secrets.PE_META_PAGE_TOKEN }}
+          PE_YOUTUBE_CLIENT_ID: ${{ secrets.PE_YOUTUBE_CLIENT_ID }}
+          PE_YOUTUBE_CLIENT_SECRET: ${{ secrets.PE_YOUTUBE_CLIENT_SECRET }}
+          PE_YOUTUBE_REFRESH_TOKEN: ${{ secrets.PE_YOUTUBE_REFRESH_TOKEN }}
+          PE_TIKTOK_CLIENT_KEY: ${{ secrets.PE_TIKTOK_CLIENT_KEY }}
+          PE_TIKTOK_CLIENT_SECRET: ${{ secrets.PE_TIKTOK_CLIENT_SECRET }}
+          PE_TIKTOK_REFRESH_TOKEN: ${{ secrets.PE_TIKTOK_REFRESH_TOKEN }}
+          PE_SHEET_WEBHOOK_URL: ${{ secrets.PE_SHEET_WEBHOOK_URL }}
+          PE_SHEET_SECRET: ${{ secrets.PE_SHEET_SECRET }}
+          ENABLE_TIKTOK: ${{ secrets.ENABLE_TIKTOK }}
         run: |
           ARGS=""
           if [ -n "${{ github.event.inputs.date }}" ]; then
@@ -39,7 +53,10 @@ jobs:
           if [ -n "${{ github.event.inputs.slot }}" ]; then
             ARGS="$ARGS --slot '${{ github.event.inputs.slot }}'"
           fi
+          if [ -n "${{ github.event.inputs.platforms }}" ]; then
+            ARGS="$ARGS --platforms ${{ github.event.inputs.platforms }}"
+          fi
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
             ARGS="$ARGS --dry-run"
           fi
-          eval node scripts/ig-cron.mjs $ARGS
+          eval node scripts/social-cron.mjs $ARGS
