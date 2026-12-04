@@ -19,6 +19,16 @@ attention → viewers follow → recurring series bring them back → study resu
 When asked for a video without a topic, or "pick the next topics", Claude chooses. Do not ask the user to pick;
 present the choice with a one-line reason and go.
 
+### The WOW rule (overrides everything below)
+Every video must make the viewer think **"Wait... that's what's happening inside?!"** The point of Pocket Engineer is
+to reveal what is going on inside everyday objects that people rarely think about, not to explain what they already know.
+- **Never pick an obvious subject** — one whose working is visible from outside or that most people could already
+  explain (e.g. a can opener: you can watch it cut). Skipped for this reason on 2026-12-05.
+- The slice-open must show something **surprising, unexpected or fascinating**: a hidden part, a counter-intuitive
+  trick, an invisible process, or a reason the viewer never suspected.
+- Don't just show *how* it works; reveal *something people never knew was happening*.
+- Test before picking: if a typical viewer could guess the inside before the cut, drop or reframe the topic.
+
 ### Step 0 — Duplicate check against the content sheet (mandatory, before picking anything)
 Before choosing or even proposing a topic, read the content sheet
 https://docs.google.com/spreadsheets/d/1pMNY-OSZk2ZQ6lV9xXIo8lOWDxRV1MnUs-W7IWOLaaI/edit?gid=0
@@ -56,11 +66,12 @@ during days 1–30.
 5. **Engineering That Feels Like Magic** — impressive systems (hydraulic lift, maglev, water tower, escalator, vending machine).
 
 ### Step 3 — Score candidates (pick the highest, ties → the one with a clearer visual)
-Score 3–5 candidate topics 0–2 on each. Minimum 7/10 to produce.
+Score 3–5 candidate topics 0–2 on each. Minimum 7/10 to produce, **and the WOW factor must score 2** (a 0 or 1 there drops the topic whatever the total).
 
 | Criterion | 2 = | 0 = |
 |---|---|---|
 | **Familiar** | Viewer used it today | Viewer has never seen it |
+| **WOW factor** | The inside is something the viewer never knew was happening | The viewer could guess the inside, or already knows it |
 | **Curiosity gap** | The answer is surprising or counter-intuitive | Answer is obvious |
 | **Visual reveal** | A cutaway shows something moving that you can't normally see | Nothing to show but text |
 | **Mechanism depth** | 3+ clear cause-and-effect steps | Fewer than 3 (reframe or drop) |
@@ -116,6 +127,7 @@ no exaggeration, no claim that isn't checked.
 
 ### Engagement gate (before any production starts)
 Lemo's treatment / the planner's plan must pass all of these. If one fails, rewrite first.
+- [ ] WOW: the reveal is something most viewers never knew was happening inside (not an obvious mechanism).
 - [ ] Hook works as a still frame with sound off.
 - [ ] The curiosity gap is stated by 8 s.
 - [ ] The video answers exactly what the hook promised.
@@ -196,7 +208,7 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Knows | Washing machine water level | 7 PM | "Your washer measures water with air." | sequel only (washing machine in sheet) |
 | Magic | Hydraulic lift | 7 PM | "How does a small push lift a car?" | done (hydraulic jack, in sheet) |
 | Magic | Maglev train | 7 PM | "A train with no wheels touching the track." | |
-| Magic | Water tower | 2 PM | "Why do towns keep water up in the sky?" | planned Fri 12-11 2 PM |
+| Magic | Water tower | 2 PM | "Why do towns keep water up in the sky?" | done 2026-12-04 (Lemo, Fri 12-11 2 PM) |
 | Magic | Escalator steps | 7 PM | "Where do escalator steps go?" | done 2026-12-03 (Lemo, Tue 12-08 7 PM) |
 | Magic | Vending machine coil | 7 PM | "How does a vending machine know what you paid?" | done 2026-12-03 (Lemo, Wed 12-09 7 PM) |
 | Magic | Lava lamp convection | 2 PM | "There's no lava in a lava lamp." | done 2026-12-02 (Lemo, sheet row 27) |
@@ -208,20 +220,22 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Everyday | Electric fan oscillation | 9 AM | "Your fan turns its head with the same motor." | done 2026-12-03 (Lemo, Wed 12-09 9 AM) |
 | Knows | Seatbelt locking retractor | 9 AM | "Pull it slowly, it gives. Yank it, it locks." | done 2026-12-03 (Lemo, Thu 12-10 9 AM) |
 | Knows | Tap-to-pay card | 7 PM | "Your bank card has no battery. So how does it talk?" | done 2026-12-03 (Lemo, Thu 12-10 7 PM) |
-| Secrets | Stapler anvil | 9 AM | "Your stapler has a hidden second setting." | planned Fri 12-11 9 AM |
-| Hidden | Quartz watch | 7 PM | "Your watch counts to 32,768 every second." | planned Fri 12-11 7 PM |
-| Everyday | Rice cooker auto shut-off | 9 AM | "Your rice cooker knows the water is gone. With a magnet." | planned Sat 12-12 9 AM |
-| Magic | Drinking bird toy | 2 PM | "This bird drinks forever. No battery." | planned Sat 12-12 2 PM |
-| Hidden | Sewing machine lockstitch | 7 PM | "How does a needle tie a knot with a thread it can't reach?" | planned Sat 12-12 7 PM |
-| Hidden | Can opener | 9 AM | "A can opener doesn't cut down. It pinches." | planned Sun 12-13 9 AM |
-| Secrets | Hydraulic door closer | 2 PM | "Why does this door never slam?" | planned Sun 12-13 2 PM |
-| Magic | Jet engine | 7 PM | "A jet engine doesn't push on the air. It throws it." | planned Sun 12-13 7 PM (Best storytelling) |
+| Secrets | Stapler anvil | 9 AM | "Your stapler has a hidden second setting." | done 2026-12-04 (Lemo, Fri 12-11 9 AM) |
+| Hidden | Quartz watch | 7 PM | "Your watch counts to 32,768 every second." | done 2026-12-04 (Lemo, Fri 12-11 7 PM) |
+| Everyday | Rice cooker auto shut-off | 9 AM | "Your rice cooker knows the water is gone. With a magnet." | done 2026-12-04 (Lemo, Sat 12-12 9 AM) |
+| Magic | Drinking bird toy | 2 PM | "This bird drinks forever. No battery." | done 2026-12-04 (Lemo, Sat 12-12 2 PM) |
+| Hidden | Sewing machine lockstitch | 7 PM | "How does a needle tie a knot with a thread it can't reach?" | done 2026-12-04 (Lemo, Sat 12-12 7 PM) |
+| Hidden | Can opener | 9 AM | "A can opener doesn't cut down. It pinches." | made 2026-12-04, skipped (too obvious); replaced by Light switch |
+| Secrets | Hydraulic door closer | 2 PM | "Why does this door never slam?" | done 2026-12-05 (Lemo, Sun 12-13 2 PM) |
+| Magic | Jet engine | 7 PM | "A jet engine doesn't push on the air. It throws it." | done 2026-12-05 (Lemo, Sun 12-13 7 PM) |
+| Hidden | Light switch | 9 AM | "Your light switch can't stop halfway." | done 2026-12-05 (Lemo, Sun 12-13 9 AM, replaces can opener) |
 
 Already in the sheet on 2026-12-01 (never repeat): espresso machine, toilet flush, electric kettle, combination lock,
 noise-cancelling headphones, refrigerator, washing machine, hydraulic jack, elevator, bicycle freewheel, ratchet wrench,
 ABS brakes, microwave turntable, thermos, retractable pen. The sheet is the source of truth; this list is only a reminder.
 
 Week of 2026-12-07 plan: `docs/pocket-engineer-week-2026-12-07.md`.
+Week of 2026-12-14 plan: `docs/pocket-engineer-week-2026-12-14.md`.
 
 Hook ideas are drafts: verify every claim during research before using it.
 

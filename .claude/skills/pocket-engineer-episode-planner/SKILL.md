@@ -9,6 +9,8 @@ INPUT: { "episode_number": int, "machine": string, "series_memory": [previous ep
 
 Before planning, follow `docs/pocket-engineer-content-playbook.md`: if no machine is given, Claude picks it there, after checking the content sheet so it is never a duplicate. Write the hook, curiosity gap, aha and follow prompt with its hook formulas and writing rules, and pass its engagement gate.
 
+WOW rule: never plan an obvious subject or a mechanism people already know. The slice-open must reveal something surprising that viewers never knew was happening inside ("Wait... that's what's happening inside?!"). If the machine fails that test, say so and propose a reframe or a better machine instead of planning it.
+
 Produce a complete production plan, in this order of work:
 
 ## 1. DESIGN AND ANATOMY (do this before writing any prompt)
