@@ -1,0 +1,45 @@
+name: Pocket Engineer Instagram Reels Schedule
+
+on:
+  schedule:
+    # 9:00 AM, 2:00 PM, 7:00 PM Asia/Manila (UTC+8) = 01:00, 06:00, 11:00 UTC
+    - cron: "0 1 * * *"
+    - cron: "0 6 * * *"
+    - cron: "0 11 * * *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Optional YYYY-MM-DD (Asia/Manila) override"
+        required: false
+      slot:
+        description: "Optional slot override (9:00 AM | 2:00 PM | 7:00 PM)"
+        required: false
+      dry_run:
+        description: "Dry run (true/false)"
+        required: false
+        default: "false"
+
+jobs:
+  publish-instagram-reel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Publish scheduled Instagram Reel
+        env:
+          PE_META_IG_USER_ID: ${{ secrets.PE_META_IG_USER_ID }}
+          PE_META_PAGE_TOKEN: ${{ secrets.PE_META_PAGE_TOKEN }}
+        run: |
+          ARGS=""
+          if [ -n "${{ github.event.inputs.date }}" ]; then
+            ARGS="$ARGS --date ${{ github.event.inputs.date }}"
+          fi
+          if [ -n "${{ github.event.inputs.slot }}" ]; then
+            ARGS="$ARGS --slot '${{ github.event.inputs.slot }}'"
+          fi
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          eval node scripts/ig-cron.mjs $ARGS
