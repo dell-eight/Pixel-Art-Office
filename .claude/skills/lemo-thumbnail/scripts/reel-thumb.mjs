@@ -34,7 +34,8 @@ await page.evaluate(o => {
   proto.fillText = function (...a) { if (on) fill.apply(this, a); }; proto.strokeText = function (...a) { if (on) stroke.apply(this, a); };   // no captions, hooks, labels
   proto.fillRect = function (x, y, w, h) { if (y === 118 && h <= 8 && w <= 1080) return; return fr.apply(this, arguments); };               // no progress bar
   const z = o.zoom ?? 1.3, dy = o.dy ?? 0, dx = o.dx ?? 0, ctx0 = document.querySelector('canvas').getContext('2d');
-  const charcoal = c => { const gr = c.createRadialGradient(540, 1000, 80, 540, 1000, 1300); gr.addColorStop(0, '#2B343E'); gr.addColorStop(.55, '#1D232B'); gr.addColorStop(1, '#171B22'); c.fillStyle = gr; c.fillRect(0, 0, 1080, 1920); };
+  // painted in screen space: films that call ground() inside their camera transform would otherwise leave the old frame at the edges
+  const charcoal = c => { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); const gr = c.createRadialGradient(540, 1000, 80, 540, 1000, 1300); gr.addColorStop(0, '#2B343E'); gr.addColorStop(.55, '#1D232B'); gr.addColorStop(1, '#171B22'); c.fillStyle = gr; c.fillRect(0, 0, 1080, 1920); c.restore(); };
   const set = (n, f) => { try { eval(`${n} = f`); } catch (e) { } };
   const has = n => { try { return typeof eval(n) === 'function'; } catch (e) { return false; } };
   if (has('scope')) set('scope', () => {});
