@@ -9,6 +9,7 @@
  *
  *   node scripts/snapshot-analytics.mjs              take a snapshot (posts up to --max-age-days old, default 10)
  *   node scripts/snapshot-analytics.mjs --report     print each video's numbers at ~48 h and ~7 d from the saved snapshots
+ *   node scripts/snapshot-analytics.mjs --retention  print each video's latest retention curve (FB + YT) at the playbook beat seconds
  *
  * Scheduled by scripts/register-analytics-task.ps1 (Windows Task Scheduler, every 6 h, catches up after the PC was off).
  * Keys come from .env: PE_META_PAGE_ID, PE_META_PAGE_TOKEN, PE_META_IG_USER_ID, PE_YOUTUBE_API_KEY, PE_YOUTUBE_CHANNEL_ID,
@@ -37,6 +38,35 @@ const maxAgeH = Number(opt("max-age-days", "10")) * 24;
 const now = new Date();
 const ageH = (iso) => Math.round(((now - new Date(iso)) / 36e5) * 10) / 10;
 const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+
+// ---------------------------------------------------------------- retention mode
+// Latest retention curve per video (Facebook 41 points, YouTube 100 points), read in seconds at the beat boundaries
+// of the content playbook's Discovery Engine, plus the steepest drop. Instagram and TikTok give no curve via the API.
+if (flag("retention")) {
+  const lines = fs.existsSync(outDir)
+    ? fs.readdirSync(outDir).filter((f) => f.endsWith(".jsonl")).flatMap((f) => fs.readFileSync(path.join(outDir, f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)))
+    : [];
+  const isoSec = (d) => { const m = /PT(?:(\d+)M)?(?:(\d+)S)?/.exec(d ?? ""); return m ? Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0) : null; };
+  const latest = new Map();
+  for (const s of lines) if (!s.account && s.retention) latest.set(`${s.platform}:${s.postId}`, s);
+  const marks = [3, 5, 8, 10, 18, 27, 35];
+  console.log(`still watching at second:      ${marks.map((m) => `${m}s`.padStart(5)).join("")}   end   steepest drop`);
+  for (const s of [...latest.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    const len = s.platform === "youtube" ? isoSec(s.duration) : s.lengthSec;
+    if (!len) continue;
+    // curve as [seconds, share still watching]
+    const pts = s.platform === "youtube"
+      ? s.retention.map((p) => [p.at * len, p.watch])
+      : Object.entries(s.retention).map(([k, v]) => [(Number(k) / 40) * len, v]).sort((a, b) => a[0] - b[0]);
+    const at = (sec) => { if (sec > len) return null; let best = pts[0]; for (const p of pts) if (p[0] <= sec) best = p; return best[1]; };
+    let drop = { d: 0, t: 0 };
+    for (let i = 1; i < pts.length; i++) { const d = pts[i - 1][1] - pts[i][1]; if (d > drop.d) drop = { d, t: pts[i][0] }; }
+    const pct = (v) => (v == null ? "    -" : `${Math.round(v * 100)}%`.padStart(5));
+    console.log(`${s.createdAt.slice(0, 10)} ${s.platform.slice(0, 2)} ${s.text.replace(/\s+/g, " ").slice(0, 16).padEnd(16)}${marks.map((m) => pct(at(m))).join("")} ${pct(pts[pts.length - 1][1])}   -${Math.round(drop.d * 100)} pts at ${Math.round(drop.t)}s (len ${Math.round(len)}s, age ${s.ageH} h)`);
+  }
+  if (!latest.size) console.log(`No retention curves yet in ${outDir}`);
+  process.exit(0);
+}
 
 // ---------------------------------------------------------------- report mode
 if (flag("report")) {
@@ -119,25 +149,42 @@ async function youtube() {
 
   // owner-only numbers (lag 2-3 days); optional
   let owner = new Map();
+  let ytReport = null;
   if (E("PE_YOUTUBE_REFRESH_TOKEN")) {
     try {
       const t = await (await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ client_id: E("PE_YOUTUBE_CLIENT_ID"), client_secret: E("PE_YOUTUBE_CLIENT_SECRET"), refresh_token: E("PE_YOUTUBE_REFRESH_TOKEN"), grant_type: "refresh_token" }) })).json();
       if (t.access_token) {
-        const q = new URLSearchParams({ ids: "channel==MINE", startDate: "2026-11-01", endDate: now.toISOString().slice(0, 10), metrics: "views,averageViewDuration,averageViewPercentage,shares,subscribersGained", dimensions: "video", maxResults: "200", sort: "-views" });
-        const j = await (await fetch(`https://youtubeanalytics.googleapis.com/v2/reports?${q}`, { headers: { Authorization: `Bearer ${t.access_token}` } })).json();
-        const h = (j.columnHeaders ?? []).map((x) => x.name);
-        for (const r of j.rows ?? []) owner.set(r[h.indexOf("video")], Object.fromEntries(h.map((n, i) => [n, r[i]])));
+        ytReport = async (q) => {
+          const j = await (await fetch(`https://youtubeanalytics.googleapis.com/v2/reports?${new URLSearchParams({ ids: "channel==MINE", startDate: "2026-11-01", endDate: now.toISOString().slice(0, 10), ...q })}`,
+            { headers: { Authorization: `Bearer ${t.access_token}` } })).json();
+          if (j.error) throw new Error(j.error.message ?? "YouTube Analytics error");
+          const h = (j.columnHeaders ?? []).map((x) => x.name);
+          return (j.rows ?? []).map((r) => Object.fromEntries(h.map((n, i) => [n, r[i]])));
+        };
+        for (const r of await ytReport({ metrics: "views,averageViewDuration,averageViewPercentage,shares,subscribersGained", dimensions: "video", maxResults: "200", sort: "-views" }))
+          owner.set(r.video, r);
       } else errors.youtubeAnalytics = t.error_description || t.error || "no access token";
     } catch (e) { errors.youtubeAnalytics = e.message; }
   }
+  // Retention curve per video (owner-only, lags 2-3 days, needs enough views): 100 points over the video's length.
+  // watch = audienceWatchRatio (share of viewers still watching; can exceed 1 where people rewatch),
+  // rel = relativeRetentionPerformance (0..1, vs. YouTube videos of similar length; 0.5 = typical).
+  const ytRetention = async (id) => {
+    if (!ytReport || !owner.has(id)) return null;
+    try {
+      const rows = await ytReport({ metrics: "audienceWatchRatio,relativeRetentionPerformance", dimensions: "elapsedVideoTimeRatio", filters: `video==${id}`, sort: "elapsedVideoTimeRatio" });
+      return rows.length ? rows.map((r) => ({ at: r.elapsedVideoTimeRatio, watch: r.audienceWatchRatio, rel: r.relativeRetentionPerformance })) : null;
+    } catch (e) { errors.youtubeRetention = e.message; return null; }
+  };
   for (const v of vids.items ?? []) {
     if (v.status?.privacyStatus !== "public" || ageH(v.snippet.publishedAt) > maxAgeH) continue;
     const o = owner.get(v.id);
+    const retention = await ytRetention(v.id);
     rows.push({ platform: "youtube", postId: v.id, createdAt: v.snippet.publishedAt, ageH: ageH(v.snippet.publishedAt), lengthSec: null, duration: v.contentDetails?.duration,
       text: v.snippet.title.slice(0, 120), views: num(Number(v.statistics?.viewCount)), likes: num(Number(v.statistics?.likeCount)), comments: num(Number(v.statistics?.commentCount)),
       avgWatchSec: o ? o.averageViewDuration : null, avgViewPct: o ? o.averageViewPercentage : null, shares: o ? o.shares : null, follows: o ? o.subscribersGained : null,
-      ownerDataNote: o ? "YouTube Analytics lags 2-3 days" : undefined });
+      retention, ownerDataNote: o ? "YouTube Analytics lags 2-3 days" : undefined });
   }
   rows.push({ platform: "youtube", account: true, followers: num(Number(c.items?.[0]?.statistics?.subscriberCount)) });
 }
