@@ -260,6 +260,15 @@ async function main() {
     return;
   }
 
+  // A post must be complete: video + thumbnail + caption (+ title for YouTube). Refuse to post a partial reel.
+  const missing = [];
+  if (!match.caption) missing.push(`caption (E${match.rowNum})`);
+  if (!match.coverId) missing.push(`thumbnail Drive link (K${match.rowNum})`);
+  if (needYt && !match.title) missing.push(`title (D${match.rowNum})`);
+  if (missing.length > 0) {
+    throw new Error(`Row ${match.rowNum} (${match.topic}) is incomplete, nothing was posted. Missing: ${missing.join(", ")}`);
+  }
+
   if (args["dry-run"]) {
     console.log(`DRY RUN: would publish -> IG=${needIg}, FB=${needFb}, YT=${needYt}, TT=${needTt}`);
     return;
@@ -268,7 +277,7 @@ async function main() {
   // Download Drive media once to temp dir if FB, YT, or TT need local files
   let localVideo = null;
   let localThumb = null;
-  if (needFb || needYt || needTt) {
+  if (needIg || needFb || needYt || needTt) {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pe-social-"));
     localVideo = await downloadDriveFile(match.videoId, path.join(tmpDir, "video.mp4"));
     if (match.coverId) {
@@ -283,7 +292,8 @@ async function main() {
       const cmdArgs = [
         path.join(__dirname, "publish-meta.mjs"),
         "--platform", "ig",
-        "--video-url", videoUrl,
+        // Upload the verified local file (resumable) instead of making Meta fetch a Drive URL.
+        "--video", localVideo,
         "--caption", match.caption,
       ];
       if (coverUrl) cmdArgs.push("--cover-url", coverUrl);
@@ -320,7 +330,7 @@ async function main() {
       const cmdArgs = [
         path.join(__dirname, "publish-youtube.mjs"),
         "--video", localVideo,
-        "--title", match.title,
+        "--title", match.title.slice(0, 100),
         "--description", `${match.caption}\n#Shorts`,
         "--privacy", "public",
       ];

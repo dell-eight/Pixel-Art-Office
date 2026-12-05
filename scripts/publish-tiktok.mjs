@@ -80,6 +80,14 @@ async function getAccessToken(env) {
   if (!res.ok || !data.access_token) {
     throw new Error(`TikTok OAuth refresh failed: ${JSON.stringify(data)}`);
   }
+  if (data.refresh_token && data.refresh_token !== refreshToken) {
+    // Never print the token itself: workflow logs are readable by anyone with repo access.
+    const days = data.refresh_expires_in ? Math.round(Number(data.refresh_expires_in) / 86400) : "?";
+    console.warn(
+      `::warning title=TikTok refresh token rotated::TikTok issued a NEW refresh token (valid ~${days} days). ` +
+      "Re-run scripts/setup-tiktok-publish.ps1 and update the PE_TIKTOK_REFRESH_TOKEN secret before the old one stops working."
+    );
+  }
   return data.access_token;
 }
 

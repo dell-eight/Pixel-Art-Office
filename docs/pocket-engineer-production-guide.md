@@ -232,8 +232,8 @@ Before any image is made, the plan must contain:
 
 | Beat | Shot idea |
 |---|---|
-| Hook (0–3 s) | The intact object, with a two-line hook over it |
-| Curiosity (3–8 s) | The **slice-open wipe**: the outside is cut away to show the inside |
+| Hook (0–3 s) | **Inside first:** a close view of the mechanism already running (the mystery, not the answer), with the two-line hook over it |
+| Curiosity (3–8 s) | A short beat on the intact object for the question, then the **slice-open wipe** restarts the mechanism from rest |
 | Mechanism (8–25 s) | Follow one thing through the machine; cuts timed to each narration line |
 | Aha (25–32 s) | The parts working together; a soft dissolve into the payoff |
 | Follow (32–40 s) | End card: FOLLOW / POCKET ENGINEER / "for more machines, sliced open" |
@@ -248,15 +248,21 @@ For each shot the plan lists: time range, what's on screen, the ONE orange part,
 - **State carries over:** if a tank is drained in shot 4, it stays drained until the shot that refills it.
 - Start/end image pairs must differ **obviously** (empty → full, closed → open). Everything not animated stays identical.
 - Keep the subject **above y = 1540** (px of 1920) so captions never cover the part being explained.
-- **Camera:** pushes only, centred on the working part. No source-art zoom above 1.1× (never above 1.2×). If parts are too small, fix the art rather than zooming.
+- **Camera:** pushes only, centred on the working part.
+  - **Code-drawn (Lemo) films:** macro push-ins, about 2–2.5× on a part being introduced and up to ~3.5× on a tiny detail, then pull back for the aha. Vector art stays sharp at any zoom.
+  - **Photoreal source art:** no zoom above 1.1× (never above 1.2×), because it is upscaled from ~720 px. If parts are too small, fix the art rather than zooming.
 
-### 4.5 Visual style (locked)
+### 4.5 Visual style (locked; look v2 adopted 2026-12-05)
+
+Reference implementation and before/after: `C:\PocketEngineer_Outputs\Pilot - visual upgrade (dishwasher)\`. Films made before
+2026-12-05 use look v1 (flat, no outlines, pale water, closed-object opening) and stay as they are.
 
 | Element | Rule |
 |---|---|
 | Frame | 1080 × 1920, 30 fps, dark slate ground (radial `#46525D` → `#222A31`), no grain |
-| Machine | Flat, matte, warm grey body `#CFC8BB`, neutral parts `#98A2AA`, translucent glass, pale-blue water `#96CDDA`, no outlines or reflections |
-| Accent | Orange `#FF5A1F` only: the active part, keywords, labels, progress bar, end-card pill |
+| Machine | Matte, warm grey body `#CFC8BB`, neutral parts `#98A2AA`, translucent glass. Each part ringed in a darker shade of its own colour, with light/shaded bands and soft contact shadows; no black outlines or reflections. Subject fills ~75 % of the frame width |
+| Accent | Orange `#FF5A1F` only: the active part (which also glows), keywords, labels, progress bar, end-card pill |
+| Force | Electric blue `#2E9BFF`, glowing (additive): only what flows through the machine (water, air, heat, charge), never a part or text |
 | Type | **Montserrat ExtraBold** only, all caps (except end-card tagline) |
 | Captions | One word at a time, 112 px, white with 10 px black outline, keywords orange, at y = 1600 |
 | Hook | 2 lines: small white (52 px), big orange (150 px) |
@@ -388,6 +394,8 @@ A reel is **never posted or scheduled without its thumbnail.** Instagram covers 
 1. Write `post.json` next to the final video (title, topic, hook, caption, hashtags, video path, thumbnail, plus the §3.7 record).
 2. Run `node .claude/skills/pocket-engineer-sheet-logger/scripts/log-to-sheet.mjs "<film folder>"`. It copies the video and thumbnail to Google Drive, adds a "Ready" row in the next free 9:00 / 14:00 / 19:00 slot, and fills **Video (J)**, **Thumbnail (K)**, **Video Local Path (M)**, **Thumb Local Path (N)** through the sheet webhook.
 3. Drive files must be shared **"Anyone with the link"** (Viewer), not Restricted. Columns J and K must hold clickable Drive hyperlinks (`▶ Video`, `🖼 Cover`), not plain filenames.
+
+4. **Title (column D) must be 100 characters or fewer.** YouTube rejects longer titles, and the scheduler cuts anything over 100 mid-word. Keep titles short and check the length before logging a row; if an existing row is over 100, shorten it in the sheet.
 
 Sheet layout: `A Date · B Slot · C Topic · D Hook/Title · E Caption & Tags · F Facebook · G Instagram · H TikTok · I YouTube · J Video · K Thumbnail · L Notes · M Video Local Path · N Thumb Local Path`.
 
