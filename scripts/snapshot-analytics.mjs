@@ -142,10 +142,41 @@ async function youtube() {
   rows.push({ platform: "youtube", account: true, followers: num(Number(c.items?.[0]?.statistics?.subscriberCount)) });
 }
 
+async function tiktok() {
+  // Display API, same app/token as scripts/setup-tiktok-analytics.ps1 (scopes user.info.stats, video.list). Totals only: no watch time.
+  const refresh = E("PE_TIKTOK_REFRESH_TOKEN");
+  const tr = await fetch("https://open.tiktokapis.com/v2/oauth/token/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_key: E("PE_TIKTOK_CLIENT_KEY"), client_secret: E("PE_TIKTOK_CLIENT_SECRET"), grant_type: "refresh_token", refresh_token: refresh }) });
+  const t = await tr.json().catch(() => ({}));
+  if (!t.access_token) throw new Error(t.error_description || t.error || `TikTok answered ${tr.status}; re-run scripts/setup-tiktok-analytics.ps1`);
+  if (t.refresh_token && t.refresh_token !== refresh) errors.tiktokNote = "TikTok issued a new refresh token; re-run scripts/setup-tiktok-analytics.ps1 if the next snapshot fails";
+  const headers = { Authorization: `Bearer ${t.access_token}`, "Content-Type": "application/json" };
+  let cursor;
+  for (let page = 0; page < 5; page++) {
+    const r = await fetch("https://open.tiktokapis.com/v2/video/list/?fields=id,title,video_description,create_time,duration,view_count,like_count,comment_count,share_count", { method: "POST", headers, body: JSON.stringify({ max_count: 20, ...(cursor ? { cursor } : {}) }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || (j.error?.code && j.error.code !== "ok")) throw new Error(j.error?.message || `TikTok answered ${r.status}`);
+    let stop = false;
+    for (const v of j.data?.videos ?? []) {
+      const created = new Date(v.create_time * 1000).toISOString();
+      if (ageH(created) > maxAgeH) { stop = true; continue; }
+      rows.push({ platform: "tiktok", postId: v.id, createdAt: created, ageH: ageH(created), lengthSec: v.duration ?? null,
+        text: `${v.title ?? ""} ${v.video_description ?? ""}`.trim().slice(0, 120), views: num(v.view_count), likes: num(v.like_count), comments: num(v.comment_count), shares: num(v.share_count), avgWatchSec: null });
+    }
+    if (stop || !j.data?.has_more || !j.data?.cursor) break;
+    cursor = j.data.cursor;
+  }
+  try {
+    const r = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=follower_count", { headers });
+    rows.push({ platform: "tiktok", account: true, followers: num((await r.json()).data?.user?.follower_count) });
+  } catch { /* stats scope may be missing */ }
+}
+
 const platforms = [
   ["facebook", E("PE_META_PAGE_ID") && E("PE_META_PAGE_TOKEN"), facebook],
   ["instagram", E("PE_META_IG_USER_ID") && E("PE_META_PAGE_TOKEN"), instagram],
   ["youtube", E("PE_YOUTUBE_API_KEY") && E("PE_YOUTUBE_CHANNEL_ID"), youtube],
+  ["tiktok", E("PE_TIKTOK_CLIENT_KEY") && E("PE_TIKTOK_CLIENT_SECRET") && E("PE_TIKTOK_REFRESH_TOKEN"), tiktok],
 ];
 for (const [name, ok, run] of platforms) {
   if (!ok) { errors[name] = "not configured"; continue; }
