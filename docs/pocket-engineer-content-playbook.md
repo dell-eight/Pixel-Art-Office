@@ -255,6 +255,8 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Secrets | Child-proof cap (push and turn) | 2 PM | "The cap you're twisting isn't the one holding this bottle shut." | done 2026-12-05 (Lemo, Mon 12-14 2 PM, sheet row 52) |
 | Hidden | Piezo igniter (push-button lighter) | 7 PM | "This spark has no battery." | done 2026-12-05 (Lemo, Mon 12-14 7 PM, sheet row 53) |
 | Knows | Phone touchscreen (projected capacitive) | 9 AM | "It feels your electricity." | done 2026-12-05 (Lemo, Tue 12-15 9 AM, sheet row 54) |
+| Secrets | Airplane window breather hole | 2 PM | "This hole is on purpose." | done 2026-12-05 (Lemo look v2, Tue 12-15 2 PM, sheet row 55) |
+| Magic | Canal lock | 7 PM | "Engine off. Going up." | done 2026-12-05 (Lemo look v2, Tue 12-15 7 PM, sheet row 56) |
 
 Already in the sheet on 2026-12-01 (never repeat): espresso machine, toilet flush, electric kettle, combination lock,
 noise-cancelling headphones, refrigerator, washing machine, hydraulic jack, elevator, bicycle freewheel, ratchet wrench,
