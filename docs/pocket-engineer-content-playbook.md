@@ -65,8 +65,29 @@ during days 1–30.
 4. **How Does It Know?** — sensors and control (touchless dispenser, automatic faucet, thermostat, motion light, washing-machine water level).
 5. **Engineering That Feels Like Magic** — impressive systems (hydraulic lift, maglev, water tower, escalator, vending machine).
 
-### Step 3 — Score candidates (pick the highest, ties → the one with a clearer visual)
-Score 3–5 candidate topics 0–2 on each. Minimum 7/10 to produce, **and the WOW factor must score 2** (a 0 or 1 there drops the topic whatever the total).
+### Step 3 — Assumption vs reality (mandatory gate, before scoring)
+For every candidate, write these five fields first. A topic that can't fill them clearly **fails, whatever its score**.
+
+| Field | Question | Fails if |
+|---|---|---|
+| **Common assumption** | What does an ordinary person believe happens inside? | You can't name a specific belief most people hold (or they hold none and don't care) |
+| **Actual mechanism** | What really happens? | It's vague, varies a lot by brand, or isn't well documented |
+| **The surprising gap** | Why is reality different from the assumption? | The gap is small ("it's roughly what you'd think, with more parts") |
+| **Visual proof** | What will the viewer *see* that demonstrates the difference? | The difference can only be told, not shown in the cutaway |
+| **Accuracy confidence** | Can we explain it correctly, without guessing a part? | Any key step is uncertain |
+
+The common assumption is the hardest field to fake: if it reads like something nobody actually believes, the topic
+fails. A surprising object is not a surprising video; the gap is the video. Record the five fields in `post.json` as
+`assumption`, `reality`, `gap`, `visual_proof`, `accuracy_note`, and show them when presenting the pick.
+
+### Step 4 — Score candidates (pick the highest, ties → the one with a clearer visual)
+Score 3–5 candidates that passed Step 3, 0–2 on each of the six criteria (**maximum 12**). To produce, all of:
+- total **≥ 9/12**
+- **WOW factor = 2**
+- **Visual reveal = 2**
+- **Accuracy confidence = 2**
+
+A 0 or 1 on any of those three drops the topic whatever the total.
 
 | Criterion | 2 = | 0 = |
 |---|---|---|
@@ -77,11 +98,11 @@ Score 3–5 candidate topics 0–2 on each. Minimum 7/10 to produce, **and the W
 | **Mechanism depth** | 3+ clear cause-and-effect steps | Fewer than 3 (reframe or drop) |
 | **Accuracy confidence** | Mechanism is well documented and standard | Design varies a lot or is uncertain |
 
-### Step 4 — Re-check the winner
+### Step 5 — Re-check the winner
 Right before production starts, run the Step 0 check again on the chosen topic (another session may have logged it
 meanwhile). When presenting the pick, say "not in the content sheet" so the check is visible.
 
-### Step 5 — Use evidence once it exists
+### Step 6 — Use evidence once it exists
 - Days 1–30: explore. Spread across pillars and hook types; follow the rotation.
 - Days 31–60: weight toward pillars and topics with the best follows, shares and saves; make sequels to winners.
 - Days 61–90: most production time to proven pillars; answer audience questions; keep the look consistent.
@@ -146,7 +167,8 @@ say which. Leave out a part rather than guess. Accuracy always wins over drama.
 
 ## 3. Per-video record
 Put these in the film's `post.json` (and README) so results can be compared later:
-`slot`, `pillar`, `hook_type`, `hook`, `one_idea`, `aha`, `sequel_idea`.
+`slot`, `pillar`, `hook_type`, `hook`, `one_idea`, `aha`, `sequel_idea`, and the topic gate fields `assumption`,
+`reality`, `gap`, `visual_proof`, `accuracy_note` (§1 Step 3).
 
 Post caption: the hook as a question, a one-line answer, a question back to viewers
 ("What should we slice open next? 👇"), then 3–5 relevant hashtags (#PocketEngineer #HowItWorks #Engineering plus
@@ -229,6 +251,10 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Secrets | Hydraulic door closer | 2 PM | "Why does this door never slam?" | done 2026-12-05 (Lemo, Sun 12-13 2 PM) |
 | Magic | Jet engine | 7 PM | "A jet engine doesn't push on the air. It throws it." | done 2026-12-05 (Lemo, Sun 12-13 7 PM) |
 | Hidden | Light switch | 9 AM | "Your light switch can't stop halfway." | done 2026-12-05 (Lemo, Sun 12-13 9 AM, replaces can opener) |
+| Everyday | Dishwasher spray arm | 9 AM | "Your dishwasher's spray arm has no motor." | done 2026-12-05 (Lemo, Mon 12-14 9 AM, sheet row 51) |
+| Secrets | Child-proof cap (push and turn) | 2 PM | "The cap you're twisting isn't the one holding this bottle shut." | done 2026-12-05 (Lemo, Mon 12-14 2 PM, sheet row 52) |
+| Hidden | Piezo igniter (push-button lighter) | 7 PM | "This spark has no battery." | done 2026-12-05 (Lemo, Mon 12-14 7 PM, sheet row 53) |
+| Knows | Phone touchscreen (projected capacitive) | 9 AM | "It feels your electricity." | done 2026-12-05 (Lemo, Tue 12-15 9 AM, sheet row 54) |
 
 Already in the sheet on 2026-12-01 (never repeat): espresso machine, toilet flush, electric kettle, combination lock,
 noise-cancelling headphones, refrigerator, washing machine, hydraulic jack, elevator, bicycle freewheel, ratchet wrench,

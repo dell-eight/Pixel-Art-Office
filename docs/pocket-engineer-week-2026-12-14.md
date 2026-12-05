@@ -2,11 +2,14 @@
 
 Picked with `docs/pocket-engineer-content-playbook.md` §1. Duplicate check done 2026-12-05 against the content sheet
 ("Content Schedule" rows 8–49, through Sun 12-13) and `C:\PocketEngineer_Outputs\`: **none of these objects is in the sheet or the outputs folder.**
-Re-run the Step 0 check on each topic right before production (playbook §1 Step 4).
+Re-run the Step 0 check on each topic right before production (playbook §1 Step 5).
 
 Slot roles: 9 AM everyday curiosity (reach) · 2 PM unexpected engineering (shares) · 7 PM fascinating mechanism (follows).
 Pillar mix: Secrets 5 · Magic 6 · Hidden 4 · Knows 3 · Everyday 3 (all ≥ 3). Every pick has WOW = 2.
 Score = Familiar/WOW/Curiosity/Visual/Depth/Accuracy, 0–2 each (min 7/10 shown as total of the best five criteria + WOW check).
+**Scored under the old rule.** Since 2026-12-05 the playbook (§1 Steps 3–4) requires the assumption-vs-reality fields
+and a total ≥ 9/12 with WOW, Visual and Accuracy all = 2. Re-gate each topic below under the new rule right before
+production, and drop or reframe any that fail.
 
 | Day | Slot | Category | Topic | Pillar | Hook draft (hook type) | One idea | Score |
 |---|---|---|---|---|---|---|---|

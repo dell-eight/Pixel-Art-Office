@@ -15,7 +15,7 @@ The Lemo workflow as it runs today (one film folder in `C:\PocketEngineer_Output
 
 | # | Step | Today done by | Kind |
 |---|---|---|---|
-| 1 | Pick topic: duplicate check against the "Content Schedule" sheet, slot, pillar, score ≥ 7/10 (`docs/pocket-engineer-content-playbook.md`) | Claude | creative |
+| 1 | Pick topic: duplicate check against the "Content Schedule" sheet, slot, pillar, assumption-vs-reality gate, score ≥ 9/12 with WOW/Visual/Accuracy = 2 (`docs/pocket-engineer-content-playbook.md`) | Claude | creative |
 | 2 | Research + `TREATMENT.md` + `script.json` (hook, lines, keywords, labels) | Claude | creative |
 | 3 | Voice: `gen-voice.mjs` → `voice/voice.mp3` + `voice/words.json` (ElevenLabs Jarnathan, `eleven_v4`) | script | **paid (ElevenLabs)** |
 | 4 | `index.html`: the film drawn in code on a canvas (lemo-opuscar, `pocket-engineer-reel` style) | Claude | creative (code) |

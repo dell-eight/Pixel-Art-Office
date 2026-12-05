@@ -1,0 +1,160 @@
+#!/usr/bin/env node
+/**
+ * Pocket Engineer analytics snapshots (read-only).
+ *
+ * Every run appends one JSON line per recent video and platform to
+ *   <PE_ANALYTICS_DIR>/snapshots/YYYY-MM.jsonl   (default dir: C:\PocketEngineer_Outputs\analytics)
+ * with the post's age in hours, so views / watch time "at 48 h" and "at 7 days" can be read later.
+ * The APIs only give running totals, which is why these snapshots have to be taken while videos are young.
+ *
+ *   node scripts/snapshot-analytics.mjs              take a snapshot (posts up to --max-age-days old, default 10)
+ *   node scripts/snapshot-analytics.mjs --report     print each video's numbers at ~48 h and ~7 d from the saved snapshots
+ *
+ * Scheduled by scripts/register-analytics-task.ps1 (Windows Task Scheduler, every 6 h, catches up after the PC was off).
+ * Keys come from .env: PE_META_PAGE_ID, PE_META_PAGE_TOKEN, PE_META_IG_USER_ID, PE_YOUTUBE_API_KEY, PE_YOUTUBE_CHANNEL_ID,
+ * and (optional, for owner-only YouTube numbers) PE_YOUTUBE_CLIENT_ID / _SECRET / _REFRESH_TOKEN.
+ * A platform without keys is skipped; a failure on one platform never stops the others.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const envFile = path.join(repoRoot, ".env");
+if (fs.existsSync(envFile)) {
+  for (const line of fs.readFileSync(envFile, "utf8").split(/\r?\n/)) {
+    const m = line.match(/^\s*([^#=]+?)\s*=\s*(.*)\s*$/);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+}
+const E = (k) => process.env[k]?.trim() || "";
+const args = process.argv.slice(2);
+const flag = (n) => args.includes(`--${n}`);
+const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
+
+const outDir = path.join(E("PE_ANALYTICS_DIR") || "C:\\PocketEngineer_Outputs\\analytics", "snapshots");
+const maxAgeH = Number(opt("max-age-days", "10")) * 24;
+const now = new Date();
+const ageH = (iso) => Math.round(((now - new Date(iso)) / 36e5) * 10) / 10;
+const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+
+// ---------------------------------------------------------------- report mode
+if (flag("report")) {
+  const lines = fs.existsSync(outDir)
+    ? fs.readdirSync(outDir).filter((f) => f.endsWith(".jsonl")).flatMap((f) => fs.readFileSync(path.join(outDir, f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)))
+    : [];
+  const byPost = new Map();
+  for (const s of lines) { if (s.account) continue; const k = `${s.platform}:${s.postId}`; (byPost.get(k) ?? byPost.set(k, []).get(k)).push(s); }
+  const near = (list, target, tol) => list.filter((s) => Math.abs(s.ageH - target) <= tol).sort((a, b) => Math.abs(a.ageH - target) - Math.abs(b.ageH - target))[0];
+  const fmt = (s) => (s ? `${s.views ?? "-"} views, avg ${s.avgWatchSec ?? "-"} s (at ${s.ageH} h)` : "no snapshot");
+  for (const [k, list] of [...byPost].sort((a, b) => a[1][0].createdAt.localeCompare(b[1][0].createdAt))) {
+    const s = list[0];
+    console.log(`${s.createdAt.slice(0, 16)}  ${s.platform.padEnd(9)} ${s.text.replace(/\s+/g, " ").slice(0, 40).padEnd(40)} | 48h: ${fmt(near(list, 48, 6))} | 7d: ${fmt(near(list, 168, 12))}`);
+  }
+  if (!byPost.size) console.log(`No snapshots yet in ${outDir}`);
+  process.exit(0);
+}
+
+// ---------------------------------------------------------------- snapshot mode
+const rows = [];
+const errors = {};
+
+async function graph(p) {
+  const sep = p.includes("?") ? "&" : "?";
+  const r = await fetch(`https://graph.facebook.com/v23.0${p}${sep}access_token=${encodeURIComponent(E("PE_META_PAGE_TOKEN"))}`);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error?.message ?? `Meta answered ${r.status}`);
+  return j;
+}
+async function metric(id, m, edge) {
+  try {
+    const d = (await graph(`/${id}/${edge}?metric=${m}`)).data?.[0];
+    return d?.total_value?.value ?? d?.values?.[0]?.value ?? null;
+  } catch { return null; }
+}
+
+async function facebook() {
+  const list = await graph(`/${E("PE_META_PAGE_ID")}/video_reels?limit=50&fields=id,title,description,created_time,length,likes.summary(true).limit(0),comments.summary(true).limit(0)`);
+  for (const r of list.data ?? []) {
+    if (ageH(r.created_time) > maxAgeH) continue;
+    const plays = num(await metric(r.id, "fb_reels_total_plays", "video_insights")) ?? num(await metric(r.id, "blue_reels_play_count", "video_insights"));
+    const avgMs = num(await metric(r.id, "post_video_avg_time_watched", "video_insights"));
+    const graphObj = await metric(r.id, "post_video_retention_graph", "video_insights");
+    const follows = num(await metric(r.id, "post_video_followers", "video_insights"));
+    rows.push({ platform: "facebook", postId: r.id, createdAt: r.created_time, ageH: ageH(r.created_time), lengthSec: r.length ?? null,
+      text: `${r.title ?? ""} ${r.description ?? ""}`.trim().slice(0, 120), views: plays, avgWatchSec: avgMs == null ? null : Math.round(avgMs / 100) / 10,
+      likes: r.likes?.summary?.total_count ?? null, comments: r.comments?.summary?.total_count ?? null, follows,
+      retention: graphObj && typeof graphObj === "object" && Object.keys(graphObj).length ? graphObj : null });
+  }
+  const acct = await graph(`/${E("PE_META_PAGE_ID")}?fields=followers_count,fan_count`);
+  rows.push({ platform: "facebook", account: true, followers: acct.followers_count ?? acct.fan_count ?? null });
+}
+
+async function instagram() {
+  const ig = E("PE_META_IG_USER_ID");
+  const list = await graph(`/${ig}/media?limit=50&fields=id,caption,timestamp,like_count,comments_count,media_product_type`);
+  for (const m of list.data ?? []) {
+    if (m.media_product_type && m.media_product_type !== "REELS") continue;
+    if (ageH(m.timestamp) > maxAgeH) continue;
+    const g = {};
+    for (const k of ["views", "reach", "shares", "saved", "ig_reels_avg_watch_time"]) g[k] = num(await metric(m.id, k, "insights"));
+    rows.push({ platform: "instagram", postId: m.id, createdAt: m.timestamp, ageH: ageH(m.timestamp), text: (m.caption ?? "").slice(0, 120),
+      views: g.views, reach: g.reach, shares: g.shares, saves: g.saved, avgWatchSec: g.ig_reels_avg_watch_time == null ? null : Math.round(g.ig_reels_avg_watch_time / 100) / 10,
+      likes: m.like_count ?? null, comments: m.comments_count ?? null });
+  }
+  const acct = await graph(`/${ig}?fields=followers_count`);
+  rows.push({ platform: "instagram", account: true, followers: acct.followers_count ?? null });
+}
+
+async function youtube() {
+  const key = E("PE_YOUTUBE_API_KEY"), ch = E("PE_YOUTUBE_CHANNEL_ID");
+  const yt = async (p, q) => {
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/${p}?${new URLSearchParams({ ...q, key })}`);
+    const j = await r.json(); if (!r.ok) throw new Error(j.error?.message ?? `YouTube answered ${r.status}`); return j;
+  };
+  const c = await yt("channels", { part: "statistics", id: ch });
+  const pl = await yt("playlistItems", { part: "contentDetails", playlistId: `UU${ch.slice(2)}`, maxResults: "50" });
+  const ids = (pl.items ?? []).map((i) => i.contentDetails.videoId);
+  const vids = ids.length ? await yt("videos", { part: "snippet,contentDetails,statistics,status", id: ids.join(",") }) : { items: [] };
+
+  // owner-only numbers (lag 2-3 days); optional
+  let owner = new Map();
+  if (E("PE_YOUTUBE_REFRESH_TOKEN")) {
+    try {
+      const t = await (await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ client_id: E("PE_YOUTUBE_CLIENT_ID"), client_secret: E("PE_YOUTUBE_CLIENT_SECRET"), refresh_token: E("PE_YOUTUBE_REFRESH_TOKEN"), grant_type: "refresh_token" }) })).json();
+      if (t.access_token) {
+        const q = new URLSearchParams({ ids: "channel==MINE", startDate: "2026-11-01", endDate: now.toISOString().slice(0, 10), metrics: "views,averageViewDuration,averageViewPercentage,shares,subscribersGained", dimensions: "video", maxResults: "200", sort: "-views" });
+        const j = await (await fetch(`https://youtubeanalytics.googleapis.com/v2/reports?${q}`, { headers: { Authorization: `Bearer ${t.access_token}` } })).json();
+        const h = (j.columnHeaders ?? []).map((x) => x.name);
+        for (const r of j.rows ?? []) owner.set(r[h.indexOf("video")], Object.fromEntries(h.map((n, i) => [n, r[i]])));
+      } else errors.youtubeAnalytics = t.error_description || t.error || "no access token";
+    } catch (e) { errors.youtubeAnalytics = e.message; }
+  }
+  for (const v of vids.items ?? []) {
+    if (v.status?.privacyStatus !== "public" || ageH(v.snippet.publishedAt) > maxAgeH) continue;
+    const o = owner.get(v.id);
+    rows.push({ platform: "youtube", postId: v.id, createdAt: v.snippet.publishedAt, ageH: ageH(v.snippet.publishedAt), lengthSec: null, duration: v.contentDetails?.duration,
+      text: v.snippet.title.slice(0, 120), views: num(Number(v.statistics?.viewCount)), likes: num(Number(v.statistics?.likeCount)), comments: num(Number(v.statistics?.commentCount)),
+      avgWatchSec: o ? o.averageViewDuration : null, avgViewPct: o ? o.averageViewPercentage : null, shares: o ? o.shares : null, follows: o ? o.subscribersGained : null,
+      ownerDataNote: o ? "YouTube Analytics lags 2-3 days" : undefined });
+  }
+  rows.push({ platform: "youtube", account: true, followers: num(Number(c.items?.[0]?.statistics?.subscriberCount)) });
+}
+
+const platforms = [
+  ["facebook", E("PE_META_PAGE_ID") && E("PE_META_PAGE_TOKEN"), facebook],
+  ["instagram", E("PE_META_IG_USER_ID") && E("PE_META_PAGE_TOKEN"), instagram],
+  ["youtube", E("PE_YOUTUBE_API_KEY") && E("PE_YOUTUBE_CHANNEL_ID"), youtube],
+];
+for (const [name, ok, run] of platforms) {
+  if (!ok) { errors[name] = "not configured"; continue; }
+  try { await run(); } catch (e) { errors[name] = e.message; }
+}
+
+fs.mkdirSync(outDir, { recursive: true });
+const takenAt = now.toISOString();
+const file = path.join(outDir, `${takenAt.slice(0, 7)}.jsonl`);
+fs.appendFileSync(file, rows.map((r) => JSON.stringify({ takenAt, ...r })).join("\n") + (rows.length ? "\n" : ""));
+fs.appendFileSync(path.join(outDir, "runs.log"), `${takenAt} rows=${rows.length} errors=${JSON.stringify(errors)}\n`);
+console.log(`Saved ${rows.length} rows to ${file}${Object.keys(errors).length ? ` | errors: ${JSON.stringify(errors)}` : ""}`);

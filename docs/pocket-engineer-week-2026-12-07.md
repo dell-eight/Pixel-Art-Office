@@ -2,7 +2,7 @@
 
 Picked with `docs/pocket-engineer-content-playbook.md` §1. Duplicate check done 2026-12-03 against the content sheet
 ("Content Schedule" rows 8–28, through Sun 12-06) and `C:\PocketEngineer_Outputs\`: **none of these objects is in the sheet.**
-Re-run the Step 0 check on each topic right before production (playbook §1 Step 4).
+Re-run the Step 0 check on each topic right before production (playbook §1 Step 5).
 
 Slot roles: 9 AM everyday curiosity (reach) · 2 PM unexpected engineering (shares) · 7 PM fascinating mechanism (follows).
 Pillar mix this week: Hidden 5 · Magic 5 · Secrets 4 · Knows 4 · Everyday 3 (all ≥ 3). Score = Familiar/Curiosity/Visual/Depth/Accuracy, 0–2 each.
