@@ -6,19 +6,24 @@
  *   node scripts/publish-tiktok.mjs `
  *     --video "C:\PocketEngineer_Outputs\...\video.mp4" `
  *     --caption "Caption & 5 hashtags" `
+ *     [--thumb "C:\PocketEngineer_Outputs\...\thumbnail.png"] `
  *     [--mode direct|inbox] `
  *     [--privacy PUBLIC_TO_EVERYONE|SELF_ONLY|MUTUAL_FOLLOW_FRIENDS|FOLLOWER_OF_FRIEND] `
  *     [--cover-ms 0] `
  *     [--no-aigc]
  *
  * Notes:
+ * - When --thumb is provided, embeds the custom thumbnail onto the opening keyframe (0ms) of a
+ *   temporary MP4 copy via ffmpeg (keeping original audio untouched) and sets video_cover_timestamp_ms=0.
  * - --mode direct (default) calls /v2/post/publish/video/init/ with is_aigc=true.
  *   Unaudited TikTok apps are restricted to SELF_ONLY until Direct Post audit is approved.
  * - --mode inbox calls /v2/post/publish/inbox/video/init/ (sends video to TikTok Inbox/Drafts).
  */
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -169,61 +174,123 @@ async function pollStatus({ accessToken, publishId }) {
   return { status: "PROCESSING_TIMEOUT" };
 }
 
+function embedCoverFrame(videoPath, thumbPath) {
+  let width = 1080;
+  let height = 1920;
+  try {
+    const probeOut = execFileSync(
+      "ffprobe",
+      ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", videoPath],
+      { encoding: "utf8" }
+    );
+    const parsed = JSON.parse(probeOut);
+    if (parsed?.streams?.[0]?.width && parsed?.streams?.[0]?.height) {
+      width = parsed.streams[0].width;
+      height = parsed.streams[0].height;
+    }
+  } catch {
+    // Fall back to 1080x1920 vertical standard
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pe-tiktok-cover-"));
+  const outPath = path.join(tmpDir, "video-with-cover.mp4");
+  const filter = `[1:v]scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p[cover];[0:v][cover]overlay=0:0:enable='lt(n,2)'[vout]`;
+
+  execFileSync(
+    "ffmpeg",
+    [
+      "-y",
+      "-i", videoPath,
+      "-i", thumbPath,
+      "-filter_complex", filter,
+      "-map", "[vout]",
+      "-map", "0:a?",
+      "-force_key_frames", "0",
+      "-c:v", "libx264",
+      "-preset", "fast",
+      "-crf", "18",
+      "-pix_fmt", "yuv420p",
+      "-c:a", "copy",
+      "-movflags", "+faststart",
+      outPath,
+    ],
+    { stdio: "pipe" }
+  );
+
+  return { outPath, cleanup: () => fs.rmSync(tmpDir, { recursive: true, force: true }) };
+}
+
 async function main() {
   const args = parseArgs(process.argv);
   const mode = args.mode === "inbox" ? "inbox" : "direct";
   if (!args.video || (mode === "direct" && !args.caption)) {
-    console.error("Usage: node scripts/publish-tiktok.mjs --video <mp4> --caption <text> [--mode direct|inbox] [--privacy PUBLIC_TO_EVERYONE|SELF_ONLY] [--cover-ms 0] [--no-aigc]");
+    console.error("Usage: node scripts/publish-tiktok.mjs --video <mp4> --caption <text> [--thumb <png>] [--mode direct|inbox] [--privacy PUBLIC_TO_EVERYONE|SELF_ONLY] [--cover-ms 0] [--no-aigc]");
     process.exit(1);
   }
   if (!fs.existsSync(args.video)) {
     throw new Error(`Video file not found: ${args.video}`);
   }
+  if (args.thumb && !fs.existsSync(String(args.thumb))) {
+    throw new Error(`Thumbnail file not found: ${args.thumb}`);
+  }
 
-  const fileSize = fs.statSync(args.video).size;
-  const MAX_SINGLE = 64 * 1024 * 1024;
-  const CHUNK = 10 * 1024 * 1024;
-  const chunkSize = fileSize <= MAX_SINGLE ? fileSize : CHUNK;
-  const totalChunkCount = fileSize <= MAX_SINGLE ? 1 : Math.floor(fileSize / chunkSize);
+  let uploadVideoPath = String(args.video);
+  let cleanupTmp = null;
+  if (args.thumb) {
+    const embedded = embedCoverFrame(uploadVideoPath, String(args.thumb));
+    uploadVideoPath = embedded.outPath;
+    cleanupTmp = embedded.cleanup;
+  }
 
-  const env = loadEnv(path.join(repoRoot, ".env"));
-  const accessToken = await getAccessToken(env);
+  try {
+    const fileSize = fs.statSync(uploadVideoPath).size;
+    const MAX_SINGLE = 64 * 1024 * 1024;
+    const CHUNK = 10 * 1024 * 1024;
+    const chunkSize = fileSize <= MAX_SINGLE ? fileSize : CHUNK;
+    const totalChunkCount = fileSize <= MAX_SINGLE ? 1 : Math.floor(fileSize / chunkSize);
 
-  const initData = await initUpload({
-    accessToken,
-    mode,
-    fileSize,
-    chunkSize,
-    totalChunkCount,
-    caption: args.caption ? String(args.caption).replace(/\\n/g, "\n") : "",
-    privacy: args.privacy || "PUBLIC_TO_EVERYONE",
-    isAigc: !args["no-aigc"],
-    coverMs: args["cover-ms"] ? Number(args["cover-ms"]) : 0,
-  });
+    const env = loadEnv(path.join(repoRoot, ".env"));
+    const accessToken = await getAccessToken(env);
 
-  await uploadChunks({
-    uploadUrl: initData.upload_url,
-    videoPath: args.video,
-    fileSize,
-    chunkSize,
-    totalChunkCount,
-  });
+    const initData = await initUpload({
+      accessToken,
+      mode,
+      fileSize,
+      chunkSize,
+      totalChunkCount,
+      caption: args.caption ? String(args.caption).replace(/\\n/g, "\n") : "",
+      privacy: args.privacy || "PUBLIC_TO_EVERYONE",
+      isAigc: !args["no-aigc"],
+      coverMs: args.thumb ? 0 : (args["cover-ms"] ? Number(args["cover-ms"]) : 0),
+    });
 
-  const statusData = await pollStatus({ accessToken, publishId: initData.publish_id });
-  console.log(
-    JSON.stringify(
-      {
-        ok: statusData.status !== "FAILED",
-        mode,
-        publishId: initData.publish_id,
-        ...statusData,
-      },
-      null,
-      2
-    )
-  );
-  if (statusData.status === "FAILED") {
-    process.exit(1);
+    await uploadChunks({
+      uploadUrl: initData.upload_url,
+      videoPath: uploadVideoPath,
+      fileSize,
+      chunkSize,
+      totalChunkCount,
+    });
+
+    const statusData = await pollStatus({ accessToken, publishId: initData.publish_id });
+    console.log(
+      JSON.stringify(
+        {
+          ok: statusData.status !== "FAILED",
+          mode,
+          publishId: initData.publish_id,
+          coverEmbedded: Boolean(args.thumb),
+          ...statusData,
+        },
+        null,
+        2
+      )
+    );
+    if (statusData.status === "FAILED") {
+      process.exit(1);
+    }
+  } finally {
+    if (cleanupTmp) cleanupTmp();
   }
 }
 
