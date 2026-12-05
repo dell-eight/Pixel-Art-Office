@@ -245,7 +245,7 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Everyday | Refrigerator moves heat out | 7 PM | "Your fridge doesn't make cold." | done (in sheet) |
 | Everyday | Elevator counterweight | 7 PM | "An elevator barely lifts you at all." | done (in sheet) |
 | Everyday | Automatic sliding door | 9 AM | "How does this door know you're coming?" | |
-| Everyday | Air conditioner | 7 PM | "Your AC is a heat pump pointed outside." | |
+| Everyday | Air conditioner | 7 PM | "Your AC is a heat pump pointed outside." | rejected 2026-12-06: same cycle as the fridge (WOW 1) |
 | Hidden | Ballpoint pen click | 9 AM | "Every click turns a tiny cam." | done (retractable pen, in sheet) |
 | Hidden | Trigger spray bottle | 2 PM | "Two tiny valves make that mist." | done (watercolor film) |
 | Hidden | Tape measure lock and return | 9 AM | "Why does a tape measure snap back?" | done 2026-12-02 (v2, sheet row 23, Sat 9 AM) |
@@ -257,10 +257,10 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Secrets | Tiny hole in airplane windows | 2 PM | "That tiny hole in the plane window has a job." | done 2026-12-05 (Lemo look v2, Tue 12-15 2 PM, sheet row 55) |
 | Secrets | Bridge expansion joints | 2 PM | "Bridges are built with gaps on purpose." | done 2026-12-06 (Lemo look v2, Wed 12-16 2 PM, sheet row 58) |
 | Secrets | Tethered bottle caps | 2 PM | "Why won't this cap come off anymore?" | done 2026-12-06 (Lemo look v2, Fri 12-18 9 AM, sheet row 63) |
-| Secrets | Tire grooves | 2 PM | "Tire grooves are water channels." | |
-| Knows | Touchless soap dispenser | 9 AM | "How does it know your hand is there?" | |
-| Knows | Automatic faucet | 9 AM | "Why doesn't this faucet need a handle?" | |
-| Knows | Thermostat | 7 PM | "Your thermostat is just a switch with a target." | |
+| Secrets | Tire grooves | 2 PM | "Tire grooves are water channels." | rejected 2026-12-06: visible from outside (WOW 1) |
+| Knows | Touchless soap dispenser | 9 AM | "How does it know your hand is there?" | rejected 2026-12-06: same IR reveal as motion light (WOW 1) |
+| Knows | Automatic faucet | 9 AM | "Why doesn't this faucet need a handle?" | picked 2026-12-06 as pilot-valve film, Sat 12-26 9 AM (week 12-21) |
+| Knows | Thermostat | 7 PM | "Your thermostat is just a switch with a target." | rejected 2026-12-06: designs vary (Accuracy 1); car wax thermostat picked instead |
 | Knows | Motion-sensor light | 9 AM | "It doesn't see you. It feels your heat." | done 2026-12-03 (Lemo, Tue 12-08 9 AM) |
 | Knows | Washing machine water level | 7 PM | "Your washer measures water with air." | sequel only (washing machine in sheet) |
 | Magic | Hydraulic lift | 7 PM | "How does a small push lift a car?" | done (hydraulic jack, in sheet) |
@@ -304,6 +304,26 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Secrets | Door peephole (door viewer) | 9 AM | "Your door peephole lets you see out. Not in." | done 2026-12-06 (Lemo look v2, Sun 12-20 9 AM, sheet row 69) |
 | Knows | Gas pump nozzle auto shut-off | 2 PM | "The gas pump nozzle knows your tank is full. With air." | done 2026-12-06 (Lemo look v2, Sun 12-20 2 PM, sheet row 70) |
 | Magic | Hydraulic ram pump (water hammer) | 7 PM | "A pump that has no motor. It uses its own water hammer." | done 2026-12-06 (Lemo look v2, Sun 12-20 7 PM, sheet row 71) |
+| Everyday | Gas stove flame-safety valve (thermocouple) | 9 AM | "Why does this gas stove make you hold the knob down?" | picked 2026-12-06 for Mon 12-21 9 AM (week 12-21) |
+| Hidden | Office chair gas lift | 2 PM | "It's holding you up with compressed gas." | picked 2026-12-06 for Mon 12-21 2 PM (week 12-21) |
+| Hidden | Aerosol spray can (liquefied propellant) | 7 PM | "This spray can isn't full of compressed air." | picked 2026-12-06 for Mon 12-21 7 PM (week 12-21) |
+| Knows | Optical mouse | 9 AM | "Your mouse takes thousands of photos every second." | picked 2026-12-06 for Tue 12-22 9 AM (week 12-21) |
+| Secrets | Bike reflector (corner cubes) | 2 PM | "Why does a bike reflector send your headlight straight back to you?" | picked 2026-12-06 for Tue 12-22 2 PM (week 12-21) |
+| Secrets | Train wheels are cones | 7 PM | "A train's wheels are locked to one axle. So how does it take a curve?" | picked 2026-12-06 for Tue 12-22 7 PM (week 12-21) |
+| Knows | Digital bathroom scale (load cells) | 9 AM | "How does your scale know your weight? Its metal bends." | picked 2026-12-06 for Wed 12-23 9 AM (week 12-21) |
+| Magic | Laptop heat pipe | 2 PM | "Inside, water is boiling to keep it cool." | picked 2026-12-06 for Wed 12-23 2 PM (week 12-21) |
+| Magic | Self-balancing hoverboard | 7 PM | "How does a hoverboard know where you want to go?" | picked 2026-12-06 for Wed 12-23 7 PM (week 12-21) |
+| Knows | Traffic-light inductive loop | 9 AM | "Those cut lines in the road are how the light knows you're waiting." | picked 2026-12-06 for Thu 12-24 9 AM (week 12-21) |
+| Magic | Roller-coaster anti-rollback | 2 PM | "That clack-clack isn't the chain. It's the safety catch." | picked 2026-12-06 for Thu 12-24 2 PM (week 12-21) |
+| Hidden | Phone camera autofocus (voice-coil motor) | 7 PM | "Every time your phone camera focuses, a magnet pushes the lens." | picked 2026-12-06 for Thu 12-24 7 PM (week 12-21) |
+| Everyday | Pop-up toaster (electromagnet hold) | 9 AM | "A magnet is what holds it down." | picked 2026-12-06 for Fri 12-25 9 AM (week 12-21) |
+| Knows | Pulse oximeter | 2 PM | "It reads the oxygen in your blood with light." | picked 2026-12-06 for Fri 12-25 2 PM (week 12-21) |
+| Magic | Thermal inkjet printer | 7 PM | "Every dot fired by a bubble of boiling ink." | picked 2026-12-06 for Fri 12-25 7 PM (week 12-21) |
+| Secrets | Flexible fridge magnet (one-sided field) | 2 PM | "Flip a fridge magnet over and it barely sticks. Why?" | picked 2026-12-06 for Sat 12-26 2 PM (week 12-21) |
+| Magic | Automatic-car torque converter | 7 PM | "Why doesn't an automatic car stall when you stop in gear?" | picked 2026-12-06 for Sat 12-26 7 PM (week 12-21) |
+| Hidden | Car engine thermostat (wax pellet) | 9 AM | "Your engine's temperature is set by a lump of wax." | picked 2026-12-06 for Sun 12-27 9 AM (week 12-21) |
+| Hidden | Push-to-open cabinet latch (heart cam) | 2 PM | "A tiny heart-shaped track decides: open or shut." | picked 2026-12-06 for Sun 12-27 2 PM (week 12-21) |
+| Secrets | Fire sprinkler head (glass bulb) | 7 PM | "Sprinklers don't all go off. Only the ones the fire heats." | picked 2026-12-06 for Sun 12-27 7 PM, best storytelling (week 12-21) |
 
 Already in the sheet on 2026-12-01 (never repeat): espresso machine, toilet flush, electric kettle, combination lock,
 noise-cancelling headphones, refrigerator, washing machine, hydraulic jack, elevator, bicycle freewheel, ratchet wrench,
@@ -311,6 +331,7 @@ ABS brakes, microwave turntable, thermos, retractable pen. The sheet is the sour
 
 Week of 2026-12-07 plan: `docs/pocket-engineer-week-2026-12-07.md`.
 Week of 2026-12-14 plan: `docs/pocket-engineer-week-2026-12-14.md`.
+Week of 2026-12-21 plan: `docs/pocket-engineer-week-2026-12-21.md` (first week on the Discovery Engine, 8-criterion score and either/or comment-prompt test).
 
 Hook ideas are drafts: verify every claim during research before using it.
 
