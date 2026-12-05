@@ -3,10 +3,11 @@ name: Pocket Engineer 3x Daily Social Scheduler
 on:
   schedule:
     # 9:00 AM, 2:00 PM, 7:00 PM Asia/Manila (UTC+8) = 01:00, 06:00, 11:00 UTC.
-    # GitHub may start :00 runs several minutes late; the script accepts up to 90 minutes of drift.
-    - cron: "0 1 * * *"
-    - cron: "0 6 * * *"
-    - cron: "0 11 * * *"
+    # Off-minute triggers avoid the top-of-the-hour congestion where GitHub delays or drops runs.
+    # Two triggers per slot for redundancy: the script only posts rows still marked "Ready" and
+    # accepts up to 90 minutes of drift, so the second trigger is a harmless no-op once posted.
+    - cron: "17 1,6,11 * * *"
+    - cron: "47 1,6,11 * * *"
   workflow_dispatch:
     inputs:
       date:
