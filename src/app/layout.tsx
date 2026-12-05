@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Space_Grotesk, Space_Mono } from "next/font/google";
 import "material-symbols/outlined.css";
 import "./globals.css";
@@ -20,7 +20,11 @@ const spaceMono = Space_Mono({
 export const metadata: Metadata = {
   title: "Pixel-Art Office: AI Faceless Reel Studio",
   description: "8-employee AI top-down pixel-art studio making 20-35s explainer reels.",
+  icons: { apple: "/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "PE Studio", statusBarStyle: "black-translucent" },
 };
+
+export const viewport: Viewport = { themeColor: "#101827" };
 
 export default function RootLayout({
   children,
