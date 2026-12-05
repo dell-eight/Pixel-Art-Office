@@ -12,6 +12,11 @@ Source: `pocket_engineer_90_day_growth_strategy.md` (adopted 2026-12-01). Visual
 attention → viewers follow → recurring series bring them back → study results → make the next batch better.
 **Quality beats volume:** two excellent videos beat three rushed ones.
 
+**Brand promise:** *"You see it every day. Now see what happens inside."*
+**Core principle (from content dated 2026-12-21):** don't make viewers wait for *information*; make them wait for a
+*discovery*. Holding back an answer frustrates people; building toward an ever more interesting visual reveal keeps them.
+Scientific accuracy and genuine discovery are non-negotiable: a surprise the engineering can't back up is not used.
+
 ---
 
 ## 1. Topic selection (Claude's job)
@@ -81,13 +86,14 @@ fails. A surprising object is not a surprising video; the gap is the video. Reco
 `assumption`, `reality`, `gap`, `visual_proof`, `accuracy_note`, and show them when presenting the pick.
 
 ### Step 4 — Score candidates (pick the highest, ties → the one with a clearer visual)
-Score 3–5 candidates that passed Step 3, 0–2 on each of the six criteria (**maximum 12**). To produce, all of:
-- total **≥ 9/12**
+Score 3–5 candidates that passed Step 3, 0–2 on each of the eight criteria (**maximum 16**). To produce, all of:
+- total **≥ 12/16**
 - **WOW factor = 2**
 - **Visual reveal = 2**
 - **Accuracy confidence = 2**
 
-A 0 or 1 on any of those three drops the topic whatever the total.
+A 0 or 1 on any of those three drops the topic whatever the total. This rejects ordinary ideas before any time or
+money goes into producing them. (Until 2026-12-20 the six-criterion version, ≥ 9/12, was used.)
 
 | Criterion | 2 = | 0 = |
 |---|---|---|
@@ -97,6 +103,8 @@ A 0 or 1 on any of those three drops the topic whatever the total.
 | **Visual reveal** | A cutaway shows something moving that you can't normally see | Nothing to show but text |
 | **Mechanism depth** | 3+ clear cause-and-effect steps | Fewer than 3 (reframe or drop) |
 | **Accuracy confidence** | Mechanism is well documented and standard | Design varies a lot or is uncertain |
+| **Simplicity** | A viewer understands it fully in ~40 s | Needs background knowledge or many side notes |
+| **Shareability** | Someone would send it to a friend with "did you know this?!" | Interesting, but nobody would pass it on |
 
 ### Step 5 — Re-check the winner
 Right before production starts, run the Step 0 check again on the chosen topic (another session may have logged it
@@ -112,14 +120,22 @@ meanwhile). When presenting the pick, say "not in the content sheet" so the chec
 
 ## 2. The engaging script (Lemo and the planner)
 
-### Length and shape — 30–40 seconds
-| Time | Beat | Do |
-|---|---|---|
-| 0–3 s | **Hook** | Surprising fact, question or visual. On screen from frame 1, readable without sound. No logo, no greeting. |
-| 3–8 s | **Curiosity** | Say what the viewer is about to discover — open the gap ("…but a tiny valve decides everything"). |
-| 8–25 s | **Mechanism** | Slice it open. Follow ONE thing (water, air, force, signal) through the parts, one orange part at a time. |
-| 25–32 s | **Aha** | Show the parts working together; the moment the hook's question is answered. |
-| 32–40 s | **Follow prompt** | A natural reason to follow, tied to the series (fixed outro voice line, always exactly: "Follow Pocket Engineer for more machines, sliced open."). |
+### Length and shape — 30–40 seconds: the Discovery Engine
+**Curiosity → Mystery → Discovery → Surprise → Satisfaction** (from content dated 2026-12-21).
+Don't force a new hook every few seconds. Build a **chain of curiosity**: every beat answers the previous question and
+opens the next one, so the viewer is always one step from a discovery.
+
+| Time | Beat | The viewer's question | Do |
+|---|---|---|---|
+| 0–3 s | **Curiosity** | *What am I looking at?* | Something unusual, already inside, moving from frame 1, readable without sound. Include a **brief glimpse of the money shot** (a flash of the key part working) so the opening is visually strong. No logo, no greeting. |
+| 3–10 s | **Mystery** | *Why is it doing that?* | Give the viewer the question; open the gap ("…but a tiny valve decides everything"). |
+| 10–18 s | **Discovery** | *What makes it happen?* | Slice it open. Follow ONE thing (water, air, force, signal) through the parts, one orange part at a time. |
+| 18–27 s | **Discovery, deeper** | *What happens if this part moves?* | Show cause and effect: move the key part and let the viewer see the consequence. |
+| 27–35 s | **Surprise → Satisfaction** | *What's the surprising explanation?* | The full mechanism revealed (the complete version of the opening glimpse); the parts move together as the narration lands the aha. The viewer understands what they just witnessed. |
+| 35–40 s | **Follow prompt** | — | A natural reason to follow, tied to the series (fixed outro voice line, always exactly: "Follow Pocket Engineer for more machines, sliced open."). |
+
+Endings: a **satisfying ending beats a seamless loop**. Loop the last frame into the first only when it is natural; never
+end on a cut-off line or a trick that makes viewers feel cheated into rewatching.
 
 Hard limit 45 s, for every Pocket Engineer video (Lemo films and photoreal episodes alike). Longer only when the user asks.
 
@@ -133,10 +149,16 @@ Hard limit 45 s, for every Pocket Engineer video (Lemo films and photoreal episo
 
 Hook rules: the interesting part first; a clear curiosity gap; the video must pay it off; no clickbait,
 no exaggeration, no claim that isn't checked.
+**Literal-accuracy test:** an engineer must agree with the hook *read literally*, and a viewer must not come away with
+a wrong idea. Prefer pointing at the real thing over a clever negation: "That glowing wire is what actually heats your
+toast" beats "Your toaster doesn't heat with fire" (true, but vague and easy to misread). A myth flip is only used when
+the myth is real and the flip is exactly right ("Your fridge doesn't make cold": it moves heat out).
 
 ### Writing rules that keep people watching
 - **One idea per video.** Say it in one sentence before writing anything else.
 - Every line answers the question the previous line raised. If a line raises no new question or answer, cut it.
+- **Anticipation, not withholding.** Never delay an answer the viewer is ready for just to stretch time; delay only
+  the *full visual reveal*, and make each step on the way a small discovery of its own.
 - Short, spoken sentences. Concrete verbs ("pushes", "snaps shut", "pulls water up"). No jargon the picture can't show;
   technical names go in captions, not narration.
 - A visual change at least every 3–4 s (new orange part, push, cut). Nothing static for longer.
@@ -149,11 +171,14 @@ no exaggeration, no claim that isn't checked.
 ### Engagement gate (before any production starts)
 Lemo's treatment / the planner's plan must pass all of these. If one fails, rewrite first.
 - [ ] WOW: the reveal is something most viewers never knew was happening inside (not an obvious mechanism).
-- [ ] Hook works as a still frame with sound off.
-- [ ] The curiosity gap is stated by 8 s.
+- [ ] Hook works as a still frame with sound off, and passes the literal-accuracy test.
+- [ ] The opening includes a glimpse of the money shot.
+- [ ] The curiosity gap (the Mystery question) is stated by 10 s.
+- [ ] Each beat answers one question and opens the next (Discovery Engine chain); no artificial withholding.
 - [ ] The video answers exactly what the hook promised.
 - [ ] 3+ visible cause-and-effect steps.
-- [ ] A clear aha moment between 25 and 32 s.
+- [ ] A clear aha (Surprise → Satisfaction) between 27 and 35 s.
+- [ ] Ending is satisfying; any loop into the opening is natural, not a trick.
 - [ ] Visual change every ≤ 4 s.
 - [ ] Every claim is checked; simplifications are stated in the README.
 - [ ] 30–40 s (≤ 45 s).
@@ -195,6 +220,16 @@ Compare at the same age (e.g. 48 h and 7 days), same platform.
 | Many shares, few follows | Fun, but the page promise isn't clear | Stronger series framing in the follow prompt |
 | Strong follows | A winner | Study hook + visual; make a genuine sequel |
 
+**The retention graph is the teacher.** Don't just ask whether a video did well; for each video find the exact
+second where viewers **stayed, left, replayed, shared or followed**, and map it to the Discovery Engine beat and the
+shot on screen at that moment:
+- Drop in 0–3 s → the Curiosity frame or hook is weak.
+- Cliff mid-video → that beat answered nothing new or opened no question; note what was on screen.
+- Bump / replay → the shot people rewound; make more moments like it.
+- Late drop before the aha → the reveal came too late or the build felt like withholding.
+
+Record the findings per beat (not just per video) so the next scripts change at the beat that failed.
+
 Answer: top 3 per platform · best topics for shares/saves · most followers · where viewers dropped · best hooks ·
 repeated comment questions · what to repeat / improve / stop. Then update §6 and the hook choices for next week.
 Don't judge a video on its first few hours; don't delete slow starters.
@@ -219,9 +254,9 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Hidden | Zipper | 2 PM | "A zipper is a wedge that locks teeth." | done 2026-12-03 (Lemo, Mon 12-07 2 PM) |
 | Hidden | Mechanical pencil lead advance | 9 AM | "How does one click push out exactly this much lead?" | done 2026-12-03 (Lemo, Thu 12-10 2 PM) |
 | Secrets | Round manhole covers | 2 PM | "Why are manhole covers round?" | done 2026-12-03 (Lemo, Wed 12-09 2 PM) |
-| Secrets | Tiny hole in airplane windows | 2 PM | "That tiny hole in the plane window has a job." | |
-| Secrets | Bridge expansion joints | 2 PM | "Bridges are built with gaps on purpose." | |
-| Secrets | Tethered bottle caps | 2 PM | "Why won't this cap come off anymore?" | |
+| Secrets | Tiny hole in airplane windows | 2 PM | "That tiny hole in the plane window has a job." | done 2026-12-05 (Lemo look v2, Tue 12-15 2 PM, sheet row 55) |
+| Secrets | Bridge expansion joints | 2 PM | "Bridges are built with gaps on purpose." | done 2026-12-06 (Lemo look v2, Wed 12-16 2 PM, sheet row 58) |
+| Secrets | Tethered bottle caps | 2 PM | "Why won't this cap come off anymore?" | done 2026-12-06 (Lemo look v2, Fri 12-18 9 AM, sheet row 63) |
 | Secrets | Tire grooves | 2 PM | "Tire grooves are water channels." | |
 | Knows | Touchless soap dispenser | 9 AM | "How does it know your hand is there?" | |
 | Knows | Automatic faucet | 9 AM | "Why doesn't this faucet need a handle?" | |
@@ -229,7 +264,7 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Knows | Motion-sensor light | 9 AM | "It doesn't see you. It feels your heat." | done 2026-12-03 (Lemo, Tue 12-08 9 AM) |
 | Knows | Washing machine water level | 7 PM | "Your washer measures water with air." | sequel only (washing machine in sheet) |
 | Magic | Hydraulic lift | 7 PM | "How does a small push lift a car?" | done (hydraulic jack, in sheet) |
-| Magic | Maglev train | 7 PM | "A train with no wheels touching the track." | |
+| Magic | Maglev train | 7 PM | "A train with no wheels touching the track." | done 2026-12-06 (Lemo look v2, Wed 12-16 7 PM, sheet row 59) |
 | Magic | Water tower | 2 PM | "Why do towns keep water up in the sky?" | done 2026-12-04 (Lemo, Fri 12-11 2 PM) |
 | Magic | Escalator steps | 7 PM | "Where do escalator steps go?" | done 2026-12-03 (Lemo, Tue 12-08 7 PM) |
 | Magic | Vending machine coil | 7 PM | "How does a vending machine know what you paid?" | done 2026-12-03 (Lemo, Wed 12-09 7 PM) |
@@ -257,6 +292,18 @@ Claude keeps this list current: mark done topics with the date, add comment requ
 | Knows | Phone touchscreen (projected capacitive) | 9 AM | "It feels your electricity." | done 2026-12-05 (Lemo, Tue 12-15 9 AM, sheet row 54) |
 | Secrets | Airplane window breather hole | 2 PM | "This hole is on purpose." | done 2026-12-05 (Lemo look v2, Tue 12-15 2 PM, sheet row 55) |
 | Magic | Canal lock | 7 PM | "Engine off. Going up." | done 2026-12-05 (Lemo look v2, Tue 12-15 7 PM, sheet row 56) |
+| Everyday | Sink P-trap | 9 AM | "A plug made of water." | done 2026-12-06 (Lemo look v2, Wed 12-16 9 AM, sheet row 57) |
+| Magic | Car differential | 9 AM | "One engine, two wheel speeds." | done 2026-12-06 (Lemo look v2, Thu 12-17 9 AM, sheet row 60) |
+| Hidden | Nail clipper | 2 PM | "It's two levers." | done 2026-12-06 (Lemo look v2, Thu 12-17 2 PM, sheet row 61) |
+| Knows | Phone accelerometer (MEMS) | 7 PM | "Your phone feels gravity." | done 2026-12-06 (Lemo look v2, Thu 12-17 7 PM, sheet row 62) |
+| Magic | Car airbag inflator | 2 PM | "A controlled explosion." | done 2026-12-06 (Lemo look v2, Fri 12-18 2 PM, sheet row 64) |
+| Hidden | Hard drive read head (air bearing) | 7 PM | "This head flies on air." | done 2026-12-06 (Lemo look v2, Fri 12-18 7 PM, sheet row 65) |
+| Everyday | Drip coffee maker (bubble pump) | 9 AM | "Your coffee maker has no pump." | done 2026-12-06 (Lemo look v2, Sat 12-19 9 AM, sheet row 66) |
+| Magic | Pythagorean cup (siphon) | 2 PM | "Fill this cup past the line and it drains itself." | done 2026-12-06 (Lemo look v2, Sat 12-19 2 PM, sheet row 67) |
+| Hidden | Automatic (self-winding) watch | 7 PM | "Your wrist winds this watch." | done 2026-12-06 (Lemo look v2, Sat 12-19 7 PM, sheet row 68) |
+| Secrets | Door peephole (door viewer) | 9 AM | "Your door peephole lets you see out. Not in." | done 2026-12-06 (Lemo look v2, Sun 12-20 9 AM, sheet row 69) |
+| Knows | Gas pump nozzle auto shut-off | 2 PM | "The gas pump nozzle knows your tank is full. With air." | done 2026-12-06 (Lemo look v2, Sun 12-20 2 PM, sheet row 70) |
+| Magic | Hydraulic ram pump (water hammer) | 7 PM | "A pump that has no motor. It uses its own water hammer." | done 2026-12-06 (Lemo look v2, Sun 12-20 7 PM, sheet row 71) |
 
 Already in the sheet on 2026-12-01 (never repeat): espresso machine, toilet flush, electric kettle, combination lock,
 noise-cancelling headphones, refrigerator, washing machine, hydraulic jack, elevator, bicycle freewheel, ratchet wrench,
