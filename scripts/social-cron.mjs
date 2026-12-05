@@ -142,7 +142,12 @@ async function downloadDriveFile(fileId, destPath) {
   const url = `https://drive.usercontent.google.com/download?id=${fileId}&export=download&confirm=t`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Failed to download Drive file ${fileId}: HTTP ${res.status}`);
+  const type = res.headers.get("content-type") || "";
   const buf = Buffer.from(await res.arrayBuffer());
+  // A Restricted file or a virus-scan interstitial comes back as HTML, not media.
+  if (type.includes("text/html") || buf.length < 1024) {
+    throw new Error(`Drive file ${fileId} did not download as media (content-type "${type}", ${buf.length} bytes). Is it shared as "Anyone with the link"?`);
+  }
   fs.writeFileSync(destPath, buf);
   return destPath;
 }
@@ -299,6 +304,7 @@ async function main() {
           "--platform", "fb",
           "--video", localVideo,
           "--caption", match.caption,
+          ...(localThumb ? ["--thumb", localThumb] : []),
         ],
         { stdio: "inherit", env: process.env }
       );
@@ -335,6 +341,7 @@ async function main() {
           path.join(__dirname, "publish-tiktok.mjs"),
           "--video", localVideo,
           "--caption", match.caption,
+          ...(localThumb ? ["--thumb", localThumb] : []),
           "--mode", tiktokMode,
           "--privacy", "PUBLIC_TO_EVERYONE",
         ],

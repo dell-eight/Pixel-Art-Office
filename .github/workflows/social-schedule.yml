@@ -15,22 +15,32 @@ on:
         description: "Optional slot override (9:00 AM | 2:00 PM | 7:00 PM)"
         required: false
       platforms:
-        description: "Comma-separated platforms (default: ig,fb,yt)"
+        description: "Comma-separated platforms (blank = ig,fb,yt, plus tt when ENABLE_TIKTOK=true)"
         required: false
-        default: "ig,fb,yt"
+        default: ""
       dry_run:
         description: "Dry run (true/false)"
         required: false
         default: "false"
 
+permissions:
+  contents: read
+
+concurrency:
+  group: social-schedule
+  cancel-in-progress: false
+
 jobs:
   publish-slot:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Ensure ffmpeg is available for TikTok cover embedding
+        run: command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Run 3x daily social scheduler
         env:
           PE_META_IG_USER_ID: ${{ secrets.PE_META_IG_USER_ID }}
@@ -46,18 +56,14 @@ jobs:
           PE_SHEET_SECRET: ${{ secrets.PE_SHEET_SECRET }}
           PE_SHEET_ID: ${{ secrets.PE_SHEET_ID }}
           ENABLE_TIKTOK: ${{ secrets.ENABLE_TIKTOK }}
+          IN_DATE: ${{ github.event.inputs.date }}
+          IN_SLOT: ${{ github.event.inputs.slot }}
+          IN_PLATFORMS: ${{ github.event.inputs.platforms }}
+          IN_DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
-          ARGS=""
-          if [ -n "${{ github.event.inputs.date }}" ]; then
-            ARGS="$ARGS --date ${{ github.event.inputs.date }}"
-          fi
-          if [ -n "${{ github.event.inputs.slot }}" ]; then
-            ARGS="$ARGS --slot '${{ github.event.inputs.slot }}'"
-          fi
-          if [ -n "${{ github.event.inputs.platforms }}" ]; then
-            ARGS="$ARGS --platforms ${{ github.event.inputs.platforms }}"
-          fi
-          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            ARGS="$ARGS --dry-run"
-          fi
-          eval node scripts/social-cron.mjs $ARGS
+          ARGS=()
+          [ -n "$IN_DATE" ] && ARGS+=(--date "$IN_DATE")
+          [ -n "$IN_SLOT" ] && ARGS+=(--slot "$IN_SLOT")
+          [ -n "$IN_PLATFORMS" ] && ARGS+=(--platforms "$IN_PLATFORMS")
+          [ "$IN_DRY_RUN" = "true" ] && ARGS+=(--dry-run)
+          node scripts/social-cron.mjs "${ARGS[@]}"

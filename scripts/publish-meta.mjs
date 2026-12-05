@@ -6,8 +6,9 @@
  *   node scripts/publish-meta.mjs --platform ig --video "C:\...\video.mp4" --caption "Caption & tags" [--cover-url "https://..."]
  *   node scripts/publish-meta.mjs --platform ig --video-url "https://..." --caption "Caption & tags" [--cover-url "https://..."]
  *
- * Facebook Usage (supports local .mp4 file + pages_manage_posts):
- *   node scripts/publish-meta.mjs --platform fb --video "C:\...\video.mp4" --caption "Caption & tags" [--publish-at "2026-12-05T09:00:00+08:00"]
+ * Facebook Usage (supports local .mp4 file + optional custom --thumb + pages_manage_posts):
+ *   node scripts/publish-meta.mjs --platform fb --video "C:\...\video.mp4" --caption "Caption & tags" [--thumb "C:\...\thumbnail.png"] [--publish-at "2026-12-05T09:00:00+08:00"]
+ *   node scripts/publish-meta.mjs --platform fb --video-id "<fb_video_id>" --thumb "C:\...\thumbnail.png"
  */
 
 import fs from "node:fs";
@@ -140,7 +141,44 @@ async function publishInstagram({ igUserId, accessToken, videoPath, videoUrl, co
   };
 }
 
-async function publishFacebook({ pageId, accessToken, videoPath, caption, publishAt }) {
+async function uploadFacebookThumbnail({ videoId, accessToken, thumbPath }) {
+  // Wait until Facebook finishes processing the uploaded video before attaching the preferred thumbnail
+  for (let i = 0; i < 40; i++) {
+    const statusRes = await fetch(
+      `${GRAPH}/${videoId}?fields=status&access_token=${encodeURIComponent(accessToken)}`
+    );
+    const statusData = await statusRes.json();
+    const videoStatus = statusData?.status?.video_status;
+    const procStatus = statusData?.status?.processing_phase?.status;
+    if (videoStatus === "ready" || procStatus === "complete") {
+      break;
+    }
+    if (videoStatus === "error" || procStatus === "error") {
+      throw new Error(`FB video processing failed before thumbnail upload: ${JSON.stringify(statusData)}`);
+    }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+
+  const ext = path.extname(thumbPath).toLowerCase();
+  const mimeType = ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : "image/png";
+  const bytes = fs.readFileSync(thumbPath);
+  const form = new FormData();
+  form.append("access_token", accessToken);
+  form.append("is_preferred", "true");
+  form.append("source", new Blob([bytes], { type: mimeType }), path.basename(thumbPath));
+
+  const thumbRes = await fetch(`${GRAPH}/${videoId}/thumbnails`, {
+    method: "POST",
+    body: form,
+  });
+  const thumbData = await thumbRes.json();
+  if (!thumbRes.ok || !thumbData.success) {
+    throw new Error(`FB thumbnail upload failed (${thumbRes.status}): ${JSON.stringify(thumbData)}`);
+  }
+  return true;
+}
+
+async function publishFacebook({ pageId, accessToken, videoPath, thumbPath, caption, publishAt }) {
   const stat = fs.statSync(videoPath);
   const startRes = await fetch(`${GRAPH}/${pageId}/video_reels`, {
     method: "POST",
@@ -192,11 +230,26 @@ async function publishFacebook({ pageId, accessToken, videoPath, caption, publis
     throw new Error(`FB video_reels finish failed: ${JSON.stringify(finishData)}`);
   }
 
+  let thumbnailUploaded = false;
+  if (thumbPath) {
+    // The reel is already published; a thumbnail failure must not fail the run (the scheduler would not mark it Posted).
+    try {
+      thumbnailUploaded = await uploadFacebookThumbnail({
+        videoId: startData.video_id,
+        accessToken,
+        thumbPath,
+      });
+    } catch (err) {
+      console.warn(`[fb] Reel published but thumbnail upload failed: ${err.message}`);
+    }
+  }
+
   return {
     ok: true,
     platform: "facebook",
     videoId: startData.video_id,
     scheduledPublishAt: publishAt || null,
+    thumbnailUploaded,
   };
 }
 
@@ -222,14 +275,30 @@ async function main() {
     });
     console.log(JSON.stringify(result, null, 2));
   } else if (args.platform === "fb") {
+    if (args["video-id"] && args.thumb && !args.video) {
+      if (!fs.existsSync(String(args.thumb))) {
+        throw new Error(`Thumbnail file not found: ${args.thumb}`);
+      }
+      await uploadFacebookThumbnail({
+        videoId: String(args["video-id"]),
+        accessToken,
+        thumbPath: String(args.thumb),
+      });
+      console.log(JSON.stringify({ ok: true, platform: "facebook", videoId: String(args["video-id"]), thumbnailUploaded: true }, null, 2));
+      return;
+    }
     if (!args.video || !caption) {
-      console.error("Usage: node scripts/publish-meta.mjs --platform fb --video <mp4_path> --caption <text> [--publish-at <ISO>]");
+      console.error("Usage: node scripts/publish-meta.mjs --platform fb --video <mp4_path> --caption <text> [--thumb <png_path>] [--publish-at <ISO>]");
       process.exit(1);
+    }
+    if (args.thumb && !fs.existsSync(String(args.thumb))) {
+      throw new Error(`Thumbnail file not found: ${args.thumb}`);
     }
     const result = await publishFacebook({
       pageId: env.PE_META_PAGE_ID,
       accessToken,
       videoPath: String(args.video),
+      thumbPath: args.thumb ? String(args.thumb) : undefined,
       caption,
       publishAt: args["publish-at"] ? String(args["publish-at"]) : undefined,
     });
